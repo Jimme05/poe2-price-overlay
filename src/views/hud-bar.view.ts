@@ -609,8 +609,8 @@ function renderSettingsPopover(
       </div>
 
       <label class="settings-check">
-        <input type="checkbox" ${settings.onlyWhenGameFocused ? 'checked' : ''} data-action="set-only-game" />
-        <span>สแกนเฉพาะในเกม</span>
+        <input type="checkbox" ${state.isPackaged || settings.onlyWhenGameFocused ? 'checked' : ''} ${state.isPackaged ? 'disabled' : ''} data-action="set-only-game" />
+        <span>${state.isPackaged ? 'สแกนเฉพาะในเกม (อัตโนมัติ)' : 'สแกนเฉพาะในเกม'}</span>
       </label>
 
       <div class="settings-block">

@@ -20,7 +20,7 @@ const PIN_SVG = `
 export function renderLootPanel(state: OverlayState): string {
   const { groundLoot, settings } = state;
 
-  if (!settings.autoScanEnabled || groundLoot.length === 0) {
+  if (!settings.autoScanEnabled) {
     return '';
   }
 
@@ -81,6 +81,16 @@ export function renderLootPanel(state: OverlayState): string {
       ? `<div class="loot-more-hint">+ อีก ${hiddenCount} รายการ</div>`
       : '';
 
+  const emptyHint =
+    (state.isPackaged || settings.onlyWhenGameFocused) && !state.isGameFocused
+      ? 'รอเข้าเกม PoE2'
+      : 'รอไอเทม...';
+
+  const listBodyHtml =
+    rowsHtml.length > 0
+      ? `${rowsHtml}${moreHtml}`
+      : `<div class="loot-more-hint">${emptyHint}</div>`;
+
   return `
     <div
       class="loot-panel ${isPinned ? 'is-pinned' : ''}"
@@ -110,8 +120,7 @@ export function renderLootPanel(state: OverlayState): string {
       </div>
 
       <div class="loot-list">
-        ${rowsHtml}
-        ${moreHtml}
+        ${listBodyHtml}
       </div>
       ${
         isPinned
