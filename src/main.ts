@@ -5,6 +5,7 @@ import {
   globalShortcut,
   ipcMain,
   screen,
+  session,
   shell,
 } from 'electron';
 import { join } from 'node:path';
@@ -55,7 +56,16 @@ function createOverlayWindow(): BrowserWindow {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
     },
+  });
+
+  // Block any unexpected navigation or popup windows from the overlay renderer
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event) => {
+    event.preventDefault();
   });
 
   win.removeMenu();
@@ -190,8 +200,14 @@ if (!gotSingleInstanceLock) {
   });
 
   app.whenReady().then(() => {
+  // Deny all browser permissions (camera, microphone, geolocation, notifications, etc.)
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => {
+    cb(false);
+  });
+
   const projectRoot = join(__dirname, '..');
   const dataDir = app.getPath('userData');
+  const ALLOWED_EXTERNAL_PREFIX = 'https://github.com/Jimme05/poe2-price-overlay/';
 
   const hostAdapter: OverlayHostAdapter = {
     readClipboard: () => clipboard.readText(),
@@ -199,7 +215,11 @@ if (!gotSingleInstanceLock) {
     getScaleFactor: () => screen.getPrimaryDisplay().scaleFactor,
     getAppVersion: () => app.getVersion(),
     isPackaged: () => app.isPackaged,
-    openExternal: (url: string) => void shell.openExternal(url),
+    openExternal: (url: string) => {
+      if (typeof url === 'string' && url.startsWith(ALLOWED_EXTERNAL_PREFIX)) {
+        void shell.openExternal(url);
+      }
+    },
   };
 
   // Dependency wiring: Model -> Service -> Controller -> View

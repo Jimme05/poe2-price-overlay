@@ -352,6 +352,17 @@ class OverlayView {
   }
 
   private bindEvents(root: HTMLElement): void {
+    // CSP-safe fallback: remove broken remote item icons so inline SVG shows through
+    root.addEventListener(
+      'error',
+      (event) => {
+        if (event.target instanceof HTMLImageElement) {
+          event.target.remove();
+        }
+      },
+      true
+    );
+
     window.addEventListener('pointermove', (event) => {
       this.lastPointerX = event.clientX;
       this.lastPointerY = event.clientY;
