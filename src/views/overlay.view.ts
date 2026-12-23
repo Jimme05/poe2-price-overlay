@@ -129,6 +129,8 @@ class OverlayView {
       ph: state.settings.panelHeight,
       pin: state.settings.panelPinned,
       max: state.settings.maxLootRows,
+      gf: state.isGameFocused,
+      og: state.settings.onlyWhenGameFocused || state.isPackaged,
       tot: state.groundTotalPrimary,
       items: state.groundLoot.map(
         (e) => `${e.itemId}:${e.count}:${e.formattedTotal}`

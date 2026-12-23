@@ -162,6 +162,7 @@ export interface OverlayState {
   isScanning: boolean;
   scanLatencyMs: number;
   isGameFocused: boolean;
+  isPackaged: boolean;
   activeWindowTitle: string;
   settingsOpen: boolean;
   demoDropOpen: boolean;

@@ -27,6 +27,7 @@ export interface OverlayHostAdapter {
   getCursorPoint(): { x: number; y: number };
   getScaleFactor(): number;
   getAppVersion?(): string;
+  isPackaged?(): boolean;
   openExternal?(url: string): void;
 }
 
@@ -82,6 +83,7 @@ export class OverlayController {
     const snapshot = this.repository.loadCachedSnapshot();
     const detectedLogPath = this.clientLog?.getLogPath() ?? null;
     const currentVersion = this.host.getAppVersion?.() ?? '0.1.0';
+    const isPackaged = this.host.isPackaged?.() ?? false;
 
     this.state = {
       settings,
@@ -119,6 +121,7 @@ export class OverlayController {
       isScanning: false,
       scanLatencyMs: 0,
       isGameFocused: false,
+      isPackaged,
       activeWindowTitle: '',
       settingsOpen: false,
       demoDropOpen: false,
@@ -772,8 +775,9 @@ export class OverlayController {
     this.setState({ ...this.state, isScanning: true });
 
     try {
-      const onlyGame =
-        this.state.settings.onlyWhenGameFocused && !this.state.demoDropOpen;
+      const onlyGame = this.state.isPackaged
+        ? true
+        : this.state.settings.onlyWhenGameFocused && !this.state.demoDropOpen;
       const frame = await this.ocr.captureFrame(onlyGame);
 
       const isGameFocused =

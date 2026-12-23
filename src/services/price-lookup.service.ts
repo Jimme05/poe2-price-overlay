@@ -32,8 +32,10 @@ export class PriceLookupService {
 
   extractStackSize(raw: string): number {
     const cleaned = raw.trim();
-    // Leading stack: "5x Chaos Orb", "10× Exalted Orb", "3 Chaos Orb"
-    const leadMatch = cleaned.match(/^[^\w]*(\d{1,4})\s*(?:[x×]\s*|\s+)(?=[a-zA-Z])/i);
+    // Leading stack (including after stray Expedition icon glyph): "5x Chaos Orb", "O 6x Armourer's Scrap", "10× Exalted Orb"
+    const leadMatch = cleaned.match(
+      /^(?:[^\w]*|[a-zA-Z0-9]{1,2}\s+)?(\d{1,4})\s*(?:[x×]\s*|\s+)(?=[a-zA-Z])/i
+    );
     if (leadMatch) {
       const n = parseInt(leadMatch[1], 10);
       if (Number.isFinite(n) && n >= 1 && n <= 5000) return n;
@@ -51,7 +53,8 @@ export class PriceLookupService {
 
   normalizeText(raw: string): string {
     return raw
-      .replace(/^[^\w]*\d{1,4}\s*(?:[x×]\s*|\s+)(?=[a-zA-Z])/i, '')
+      .replace(/^[^\w]*(?:\d{1,4}|[lI|!])\s*[x×]\s+(?=[a-zA-Z])/i, '')
+      .replace(/^[^\w]*\d{1,4}\s+(?=[a-zA-Z])/i, '')
       .replace(/(?:\s+[x×]\s*\d{1,4}|\s*\(\d{1,4}\))\s*$/i, '')
       .replace(/[’'`]/g, "'")
       .replace(/[^a-zA-Z0-9'\s-]/g, ' ')
@@ -127,6 +130,35 @@ export class PriceLookupService {
     }
 
     if (bestItem) return bestItem;
+
+    // 3. Safe exact word-window match for Expedition / Ritual rows
+    // Only allow surrounding tokens that are short icon glyphs, stack prefixes, numbers, or Ritual keywords
+    if (!/[@:<>\[\]?]/.test(rawText)) {
+      const words = normalized.split(' ').filter((w) => w.length > 0);
+      const isUiNoiseToken = (tok: string): boolean =>
+        /^(?:\d[\d,]*|(?:\d{1,4}|[li])[x]|deferred|tribute|favour|favor|reroll|cost|free|item|[a-z0-9]{1,2})$/i.test(
+          tok
+        );
+
+      if (words.length >= 2 && words.length <= 9) {
+        const maxWin = Math.min(words.length - 1, 6);
+        for (let win = maxWin; win >= 2; win--) {
+          for (let start = 0; start <= words.length - win; start++) {
+            const candidate = words.slice(start, start + win).join(' ');
+            const hit = this.exactMap.get(candidate);
+            if (!hit) continue;
+
+            const surrounding = [
+              ...words.slice(0, start),
+              ...words.slice(start + win),
+            ];
+            if (surrounding.every(isUiNoiseToken)) {
+              return hit;
+            }
+          }
+        }
+      }
+    }
 
     return null;
   }

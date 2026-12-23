@@ -198,6 +198,7 @@ if (!gotSingleInstanceLock) {
     getCursorPoint: () => screen.getCursorScreenPoint(),
     getScaleFactor: () => screen.getPrimaryDisplay().scaleFactor,
     getAppVersion: () => app.getVersion(),
+    isPackaged: () => app.isPackaged,
     openExternal: (url: string) => void shell.openExternal(url),
   };
 
