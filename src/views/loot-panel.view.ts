@@ -81,19 +81,15 @@ export function renderLootPanel(state: OverlayState): string {
       ? `<div class="loot-more-hint">+ อีก ${hiddenCount} รายการ</div>`
       : '';
 
-  const emptyHint =
-    (state.isPackaged || settings.onlyWhenGameFocused) && !state.isGameFocused
-      ? 'รอเข้าเกม PoE2'
-      : 'รอไอเทม...';
-
-  const listBodyHtml =
-    rowsHtml.length > 0
-      ? `${rowsHtml}${moreHtml}`
-      : `<div class="loot-more-hint">${emptyHint}</div>`;
+  const isEmpty = groundLoot.length === 0;
+  const badgeText =
+    isEmpty && (state.isPackaged || settings.onlyWhenGameFocused) && !state.isGameFocused
+      ? 'รอเข้าเกม'
+      : `${totalCount} ชิ้น`;
 
   return `
     <div
-      class="loot-panel ${isPinned ? 'is-pinned' : ''}"
+      class="loot-panel ${isPinned ? 'is-pinned' : ''} ${isEmpty ? 'is-empty' : ''}"
       id="loot-panel"
       ${posStyle}
       ${isPinned ? '' : 'data-interactive="true"'}
@@ -115,17 +111,23 @@ export function renderLootPanel(state: OverlayState): string {
         </div>
 
         <div class="loot-header-right">
-          <span class="loot-count-badge">${totalCount} ชิ้น</span>
+          <span class="loot-count-badge">${badgeText}</span>
         </div>
       </div>
 
+      ${
+        isEmpty
+          ? ''
+          : `
       <div class="loot-list">
-        ${listBodyHtml}
+        ${rowsHtml}
+        ${moreHtml}
       </div>
       ${
         isPinned
           ? ''
           : '<div class="loot-resize-handle" data-resize-target="panel" title="ปรับขนาด"></div>'
+      }`
       }
     </div>
   `;

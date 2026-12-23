@@ -938,6 +938,15 @@ body {
   color: #ffffff;
 }
 
+.loot-panel.is-empty {
+  height: auto !important;
+  min-height: 0;
+}
+
+.loot-panel.is-empty .loot-panel-header {
+  border-bottom: none;
+}
+
 .loot-count-badge {
   padding: 2px 7px;
   border-radius: 999px;
