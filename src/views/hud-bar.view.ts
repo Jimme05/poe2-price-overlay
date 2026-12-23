@@ -177,7 +177,7 @@ export function renderHudBar(
   const { settings, syncStatus, settingsOpen, demoDropOpen } = state;
 
   if (!settings.hudVisible) {
-    return demoDropOpen ? renderDemoDropBox(demoCase) : '';
+    return !state.isPackaged && demoDropOpen ? renderDemoDropBox(demoCase) : '';
   }
 
   const unitLabel =
@@ -187,7 +187,8 @@ export function renderHudBar(
     ? renderSettingsPopover(state, activeSettingsTab, filterCategoryView)
     : '';
 
-  const demoPanelHtml = demoDropOpen ? renderDemoDropBox(demoCase) : '';
+  const demoPanelHtml =
+    !state.isPackaged && demoDropOpen ? renderDemoDropBox(demoCase) : '';
 
   const hudPosStyle =
     settings.hudX !== null && settings.hudY !== null
@@ -225,9 +226,11 @@ export function renderHudBar(
         จับเวลา
       </button>
 
-      <button type="button" class="hud-btn ${demoDropOpen ? 'is-on' : ''}" data-action="toggle-demo" title="ทดสอบ OCR (Alt+T)">
-        ทดสอบ
-      </button>
+      ${
+        state.isPackaged
+          ? ''
+          : `<button type="button" class="hud-btn ${demoDropOpen ? 'is-on' : ''}" data-action="toggle-demo" title="ทดสอบ OCR (Alt+T)">ทดสอบ</button>`
+      }
 
       <button type="button" class="hud-btn ${settingsOpen ? 'is-on' : ''}" data-action="toggle-settings" title="ตั้งค่า">
         ตั้งค่า
@@ -625,10 +628,14 @@ function renderSettingsPopover(
         </div>
       </div>
 
-      <label class="settings-check">
-        <input type="checkbox" ${state.isPackaged || settings.onlyWhenGameFocused ? 'checked' : ''} ${state.isPackaged ? 'disabled' : ''} data-action="set-only-game" />
-        <span>${state.isPackaged ? 'สแกนเฉพาะในเกม (อัตโนมัติ)' : 'สแกนเฉพาะในเกม'}</span>
-      </label>
+      ${
+        state.isPackaged
+          ? ''
+          : `<label class="settings-check">
+        <input type="checkbox" ${settings.onlyWhenGameFocused ? 'checked' : ''} data-action="set-only-game" />
+        <span>สแกนเฉพาะในเกม</span>
+      </label>`
+      }
 
       <div class="settings-block">
         <span class="settings-label">คีย์ลัด</span>

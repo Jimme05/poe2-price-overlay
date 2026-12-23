@@ -107,7 +107,9 @@ function registerHotkeys(ctrl: OverlayController): void {
   safeRegister(hk.cycleUnit, () => ctrl.cycleUnit());
   safeRegister(hk.toggleHud, () => ctrl.toggleHudVisibility());
   safeRegister(hk.syncNow, () => void ctrl.syncMarketPrices());
-  safeRegister('Alt+T', () => ctrl.toggleDemoDrop());
+  if (!app.isPackaged) {
+    safeRegister('Alt+T', () => ctrl.toggleDemoDrop());
+  }
 }
 
 function registerIpc(ctrl: OverlayController, win: BrowserWindow): void {
@@ -115,7 +117,9 @@ function registerIpc(ctrl: OverlayController, win: BrowserWindow): void {
   ipcMain.on('overlay:toggle-scan', () => ctrl.toggleAutoScan());
   ipcMain.on('overlay:toggle-hud', () => ctrl.toggleHudVisibility());
   ipcMain.on('overlay:toggle-settings', () => ctrl.toggleSettingsOpen());
-  ipcMain.on('overlay:toggle-demo', () => ctrl.toggleDemoDrop());
+  ipcMain.on('overlay:toggle-demo', () => {
+    if (!app.isPackaged) ctrl.toggleDemoDrop();
+  });
   ipcMain.on('overlay:toggle-hud-pin', () => ctrl.toggleHudPin());
   ipcMain.on('overlay:toggle-panel-pin', () => ctrl.togglePanelPin());
   ipcMain.on('overlay:toggle-map-panel', () => ctrl.toggleMapPanel());

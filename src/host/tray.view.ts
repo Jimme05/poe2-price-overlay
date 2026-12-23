@@ -147,19 +147,25 @@ export class TrayView {
         label: 'รีเซ็ตตำแหน่ง',
         click: () => this.controller.resetPositions(),
       },
-      {
-        label: 'สแกนเฉพาะในเกม',
-        type: 'checkbox',
-        checked: settings.onlyWhenGameFocused,
-        click: () =>
-          this.controller.setOnlyWhenGameFocused(!settings.onlyWhenGameFocused),
-      },
-      {
-        label: 'ทดสอบ OCR [Alt+T]',
-        type: 'checkbox',
-        checked: state.demoDropOpen,
-        click: () => this.controller.toggleDemoDrop(),
-      },
+      ...(!state.isPackaged
+        ? [
+            {
+              label: 'สแกนเฉพาะในเกม',
+              type: 'checkbox' as const,
+              checked: settings.onlyWhenGameFocused,
+              click: () =>
+                this.controller.setOnlyWhenGameFocused(
+                  !settings.onlyWhenGameFocused
+                ),
+            },
+            {
+              label: 'ทดสอบ OCR [Alt+T]',
+              type: 'checkbox' as const,
+              checked: state.demoDropOpen,
+              click: () => this.controller.toggleDemoDrop(),
+            },
+          ]
+        : []),
       { type: 'separator' },
       {
         label: 'หน่วยราคา',
