@@ -193,6 +193,7 @@ class OverlayView {
       fv: this.filterCategoryView,
       dc: this.activeDemoCase,
       ic: state.snapshot.items.length,
+      upd: `${state.updateInfo.status}:${state.updateInfo.latestVersion}:${state.updateInfo.hasUpdate}`,
     });
 
     if (hudSig !== this.lastHudSignature && !this.activeDrag && !this.activeResize) {
@@ -550,6 +551,12 @@ class OverlayView {
           break;
         case 'sync-now':
           window.overlayApi.syncNow();
+          break;
+        case 'check-update':
+          window.overlayApi.checkForUpdates();
+          break;
+        case 'open-update':
+          window.overlayApi.openUpdateRelease();
           break;
         case 'quit':
           window.overlayApi.quitApp();

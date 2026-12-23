@@ -2,19 +2,64 @@
   "name": "poe2-price-overlay",
   "version": "1.0.0",
   "private": true,
+  "author": "Jimme05",
   "description": "Path of Exile 2 transparent click-through price tag overlay compatible with FilterBlade",
   "main": "dist/main.js",
   "scripts": {
     "build:main": "tsc -p tsconfig.json",
     "build:view": "node scripts/build-view.mjs",
     "build": "npm run build:main && npm run build:view",
+    "dist": "npm run build && electron-builder --win nsis",
     "start": "npm run build && electron .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
+  "build": {
+    "appId": "com.jimme05.poe2priceoverlay",
+    "productName": "PoE2 Price Overlay",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "scripts/ocr-worker.ps1",
+        "to": "scripts/ocr-worker.ps1"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "PoE2-Price-Overlay-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PoE2 Price Overlay"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Jimme05",
+        "repo": "poe2-price-overlay"
+      }
+    ]
+  },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "electron": "^35.0.0",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.25.0",
     "typescript": "^5.7.3",
     "vitest": "^3.0.5"

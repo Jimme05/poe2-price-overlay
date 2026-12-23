@@ -27,6 +27,18 @@ Then double-click `start-overlay.bat` (or run `npm start`).
 npm run typecheck
 npm test
 npm run build
+npm run dist # Build Windows NSIS Setup (.exe) into release/
+```
+
+## Git Branching & Release Workflow
+- `main` — Production / Stable releases only. Tagging `vX.Y.Z` on `main` automatically builds and publishes the Windows `.exe` installer via GitHub Actions.
+- `develop` — Integration branch for upcoming changes.
+- `feat/*` / `fix/*` — Feature and bugfix branches created from `develop` and merged back into `develop` before releasing to `main`.
+
+### Publishing a New Version
+```powershell
+npm version patch   # bumps package.json version and creates tag v1.0.x
+git push origin main --tags
 ```
 
 ## Architecture (MVC)

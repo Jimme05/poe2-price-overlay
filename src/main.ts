@@ -5,6 +5,7 @@ import {
   globalShortcut,
   ipcMain,
   screen,
+  shell,
 } from 'electron';
 import { join } from 'node:path';
 import {
@@ -170,6 +171,8 @@ function registerIpc(ctrl: OverlayController, win: BrowserWindow): void {
   ipcMain.on('overlay:start-manual-map', () => ctrl.startManualMap());
   ipcMain.on('overlay:reset-map-session', () => ctrl.resetMapSession());
   ipcMain.on('overlay:sync-now', () => void ctrl.syncMarketPrices());
+  ipcMain.on('overlay:check-update', () => void ctrl.checkForUpdates(true));
+  ipcMain.on('overlay:open-update', () => ctrl.openUpdateRelease());
   ipcMain.on('overlay:ignore-mouse', (_e, ignore: boolean) => {
     if (!win.isDestroyed()) {
       win.setIgnoreMouseEvents(ignore, { forward: true });
@@ -194,6 +197,8 @@ if (!gotSingleInstanceLock) {
     readClipboard: () => clipboard.readText(),
     getCursorPoint: () => screen.getCursorScreenPoint(),
     getScaleFactor: () => screen.getPrimaryDisplay().scaleFactor,
+    getAppVersion: () => app.getVersion(),
+    openExternal: (url: string) => void shell.openExternal(url),
   };
 
   // Dependency wiring: Model -> Service -> Controller -> View

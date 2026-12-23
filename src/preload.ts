@@ -42,6 +42,8 @@ export interface OverlayBridgeApi {
   startManualMap(): void;
   resetMapSession(): void;
   syncNow(): void;
+  checkForUpdates(): void;
+  openUpdateRelease(): void;
   setIgnoreMouse(ignore: boolean): void;
   quitApp(): void;
 }
@@ -96,6 +98,8 @@ const api: OverlayBridgeApi = {
   startManualMap: () => ipcRenderer.send('overlay:start-manual-map'),
   resetMapSession: () => ipcRenderer.send('overlay:reset-map-session'),
   syncNow: () => ipcRenderer.send('overlay:sync-now'),
+  checkForUpdates: () => ipcRenderer.send('overlay:check-update'),
+  openUpdateRelease: () => ipcRenderer.send('overlay:open-update'),
   setIgnoreMouse: (ignore) => ipcRenderer.send('overlay:ignore-mouse', ignore),
   quitApp: () => ipcRenderer.send('overlay:quit'),
 };

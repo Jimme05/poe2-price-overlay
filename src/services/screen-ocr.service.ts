@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OcrFrameResult, OcrTextBox } from '../models/overlay.model';
 
@@ -20,7 +21,14 @@ export class ScreenOcrService {
   private isBusy = false;
 
   constructor(projectRoot: string) {
-    this.workerScriptPath = join(projectRoot, 'scripts', 'ocr-worker.ps1');
+    const packagedScript =
+      typeof process.resourcesPath === 'string'
+        ? join(process.resourcesPath, 'scripts', 'ocr-worker.ps1')
+        : '';
+    this.workerScriptPath =
+      packagedScript && existsSync(packagedScript)
+        ? packagedScript
+        : join(projectRoot, 'scripts', 'ocr-worker.ps1');
   }
 
   start(): Promise<void> {
