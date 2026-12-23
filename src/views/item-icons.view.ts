@@ -9,7 +9,12 @@ function escapeAttr(url: string): string {
 }
 
 function isSafeIconUrl(url: string | undefined): url is string {
-  return typeof url === 'string' && url.startsWith('https://web.poecdn.com/');
+  return (
+    typeof url === 'string' &&
+    (url.startsWith('https://assets.poe.ninja/') ||
+      url.startsWith('https://poe.ninja/') ||
+      url.startsWith('https://web.poecdn.com/'))
+  );
 }
 
 export function renderCurrencyUnitSvg(unit: CurrencyUnit, size = 14): string {
