@@ -56,4 +56,29 @@ describe('UpdateCheckerService', () => {
     expect(info.status).toBe('up-to-date');
     expect(info.hasUpdate).toBe(false);
   });
+
+  it('rejects untrusted non-GitHub URLs from release responses', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          tag_name: 'v9.9.9',
+          html_url: 'https://evil.example.com/phish',
+          assets: [
+            {
+              name: 'PoE2-Price-Overlay-Setup-9.9.9.exe',
+              browser_download_url: 'file:///C:/Windows/System32/calc.exe',
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+
+    const checker = new UpdateCheckerService();
+    const info = await checker.checkForUpdates('0.1.0');
+
+    expect(info.hasUpdate).toBe(true);
+    expect(info.releaseUrl).toBe('https://github.com/Jimme05/poe2-price-overlay/releases');
+    expect(info.downloadUrl).toBeNull();
+  });
 });

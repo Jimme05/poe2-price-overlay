@@ -39,6 +39,11 @@ export function compareSemver(latest: string, current: string): number {
   return 0;
 }
 
+export function isAllowedReleaseUrl(url: string | undefined, repo: string): boolean {
+  if (!url || typeof url !== 'string') return false;
+  return url.startsWith(`https://github.com/${repo}/`);
+}
+
 export class UpdateCheckerService {
   private readonly repo: string;
 
@@ -91,12 +96,21 @@ export class UpdateCheckerService {
         /setup.*\.exe$|\.exe$/i.test(a.name ?? '')
       );
 
+      const rawReleaseUrl = data.html_url;
+      const safeReleaseUrl = isAllowedReleaseUrl(rawReleaseUrl, this.repo)
+        ? rawReleaseUrl!
+        : defaultReleaseUrl;
+      const rawDownloadUrl = exeAsset?.browser_download_url;
+      const safeDownloadUrl = isAllowedReleaseUrl(rawDownloadUrl, this.repo)
+        ? rawDownloadUrl!
+        : null;
+
       return {
         currentVersion: cleanCurrent,
         latestVersion,
         hasUpdate,
-        releaseUrl: data.html_url ?? defaultReleaseUrl,
-        downloadUrl: exeAsset?.browser_download_url ?? null,
+        releaseUrl: safeReleaseUrl,
+        downloadUrl: safeDownloadUrl,
         status: hasUpdate ? 'available' : 'up-to-date',
       };
     } catch {
