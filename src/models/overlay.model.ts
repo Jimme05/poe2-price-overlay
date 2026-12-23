@@ -1,5 +1,7 @@
 export type CurrencyUnit = 'ex' | 'div' | 'chaos';
 
+export type GameLanguage = 'en' | 'th';
+
 export type PriceTierLevel = 'jackpot' | 'high' | 'mid' | 'low';
 
 export interface PriceItem {
@@ -81,6 +83,7 @@ export interface UiRect {
 export interface OverlaySettings {
   league: string;
   unit: CurrencyUnit;
+  gameLanguage: GameLanguage;
   autoScanEnabled: boolean;
   scanIntervalMs: number;
   hudVisible: boolean;

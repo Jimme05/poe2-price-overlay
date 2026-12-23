@@ -84,6 +84,7 @@ export class TrayView {
       hudPin: settings.hudPinned,
       panelPin: settings.panelPinned,
       unit: settings.unit,
+      lang: settings.gameLanguage,
       onlyGame: settings.onlyWhenGameFocused,
       demo: state.demoDropOpen,
       sync: syncStatus,
@@ -180,6 +181,23 @@ export class TrayView {
             type: 'radio',
             checked: settings.unit === 'chaos',
             click: () => this.controller.setUnit('chaos'),
+          },
+        ],
+      },
+      {
+        label: 'ภาษาเกม',
+        submenu: [
+          {
+            label: 'English (เร็ว)',
+            type: 'radio',
+            checked: settings.gameLanguage === 'en',
+            click: () => this.controller.setGameLanguage('en'),
+          },
+          {
+            label: 'ภาษาไทย (OCR)',
+            type: 'radio',
+            checked: settings.gameLanguage === 'th',
+            click: () => this.controller.setGameLanguage('th'),
           },
         ],
       },

@@ -1,6 +1,7 @@
 import { AVAILABLE_LEAGUES, DEFAULT_HOTKEYS } from '../models/default-prices.data';
 import type {
   CurrencyUnit,
+  GameLanguage,
   MapRunRecord,
   MapSessionState,
   OverlayHotkeys,
@@ -17,6 +18,7 @@ import {
 import { PriceLookupService } from '../services/price-lookup.service';
 import { ScreenOcrService } from '../services/screen-ocr.service';
 import { TagTrackerService } from '../services/tag-tracker.service';
+import type { ThaiOcrService } from '../services/thai-ocr.service';
 import {
   GITHUB_RELEASES_URL,
   UpdateCheckerService,
@@ -47,6 +49,7 @@ export class OverlayController {
   private readonly host: OverlayHostAdapter;
   private readonly clientLog: ClientLogService | null;
   private readonly updateChecker: UpdateCheckerService;
+  private readonly thaiOcr: ThaiOcrService | null;
 
   private scanLoopActive = false;
   private scanTimer: NodeJS.Timeout | null = null;
@@ -68,7 +71,8 @@ export class OverlayController {
     tracker: TagTrackerService,
     host: OverlayHostAdapter,
     clientLog: ClientLogService | null = null,
-    updateChecker: UpdateCheckerService = new UpdateCheckerService()
+    updateChecker: UpdateCheckerService = new UpdateCheckerService(),
+    thaiOcr: ThaiOcrService | null = null
   ) {
     this.repository = repository;
     this.lookup = lookup;
@@ -77,6 +81,7 @@ export class OverlayController {
     this.host = host;
     this.clientLog = clientLog;
     this.updateChecker = updateChecker;
+    this.thaiOcr = thaiOcr;
 
     // Always reveal HUD on fresh app launch so user immediately sees it running
     const settings = { ...this.repository.loadSettings(), hudVisible: true };
@@ -173,6 +178,7 @@ export class OverlayController {
   stop(): void {
     this.stopScanLoop();
     this.ocr.stop();
+    void this.thaiOcr?.stop();
     this.clientLog?.stop();
     this.tracker.reset();
     if (this.clipboardTimer) clearInterval(this.clipboardTimer);
@@ -303,6 +309,20 @@ export class OverlayController {
   setLeague(league: string): void {
     this.updateSettings({ ...this.state.settings, league });
     void this.syncMarketPrices();
+  }
+
+  setGameLanguage(gameLanguage: GameLanguage): void {
+    if (this.state.settings.gameLanguage === gameLanguage) return;
+    this.updateSettings({ ...this.state.settings, gameLanguage });
+    if (gameLanguage === 'en') {
+      void this.thaiOcr?.stop();
+      this.showToast('info', 'ภาษาเกม: English');
+    } else {
+      this.showToast('info', 'ภาษาเกม: ไทย (กำลังเตรียม OCR)');
+    }
+    if (this.state.settings.autoScanEnabled) {
+      void this.runSingleOcrScan();
+    }
   }
 
   setScanInterval(scanIntervalMs: number): void {
@@ -778,7 +798,11 @@ export class OverlayController {
       const onlyGame = this.state.isPackaged
         ? true
         : this.state.settings.onlyWhenGameFocused && !this.state.demoDropOpen;
-      const frame = await this.ocr.captureFrame(onlyGame);
+      const useThaiOcr =
+        this.state.settings.gameLanguage === 'th' && this.thaiOcr !== null;
+      const frame = useThaiOcr
+        ? await this.thaiOcr!.captureFrame(onlyGame)
+        : await this.ocr.captureFrame(onlyGame);
 
       const isGameFocused =
         /Path of Exile/i.test(frame.windowTitle) ||
@@ -809,7 +833,8 @@ export class OverlayController {
         this.state.snapshot.rates,
         this.state.settings.minExaltedToShow,
         this.state.settings.hiddenCategories,
-        this.state.settings.hiddenItemIds
+        this.state.settings.hiddenItemIds,
+        this.state.settings.gameLanguage
       );
 
       this.setState({

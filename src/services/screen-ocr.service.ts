@@ -3,12 +3,26 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OcrFrameResult, OcrTextBox } from '../models/overlay.model';
 
+export interface ScreenPngFrame {
+  windowTitle: string;
+  processName: string;
+  latencyMs: number;
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+  pngBase64: string;
+}
+
 interface RawWorkerResponse {
   ready?: boolean;
   windowTitle?: string;
   processName?: string;
   boxes?: OcrTextBox | OcrTextBox[];
   latencyMs?: number;
+  scale?: number;
+  offsetX?: number;
+  offsetY?: number;
+  pngBase64?: string;
 }
 
 export class ScreenOcrService {
@@ -16,7 +30,7 @@ export class ScreenOcrService {
   private worker: ChildProcessWithoutNullStreams | null = null;
   private readyPromise: Promise<void> | null = null;
   private buffer = '';
-  private pendingResolve: ((result: OcrFrameResult) => void) | null = null;
+  private pendingResolve: ((result: RawWorkerResponse) => void) | null = null;
   private pendingTimeout: NodeJS.Timeout | null = null;
   private isBusy = false;
 
@@ -73,17 +87,7 @@ export class ScreenOcrService {
             if (this.pendingResolve) {
               const res = this.pendingResolve;
               this.clearPending();
-              const boxes = Array.isArray(parsed.boxes)
-                ? parsed.boxes
-                : parsed.boxes
-                  ? [parsed.boxes]
-                  : [];
-              res({
-                windowTitle: parsed.windowTitle ?? '',
-                processName: parsed.processName ?? '',
-                boxes,
-                latencyMs: parsed.latencyMs ?? 0,
-              });
+              res(parsed);
             }
           } catch {
             // Ignore malformed stdout lines
@@ -101,7 +105,7 @@ export class ScreenOcrService {
         if (this.pendingResolve) {
           const res = this.pendingResolve;
           this.clearPending();
-          res({ windowTitle: '', processName: '', boxes: [], latencyMs: 0 });
+          res({});
         }
       });
     });
@@ -110,28 +114,66 @@ export class ScreenOcrService {
   }
 
   async captureFrame(onlyWhenGameFocused: boolean): Promise<OcrFrameResult> {
-    if (this.isBusy) {
+    const parsed = await this.sendCommand(
+      onlyWhenGameFocused ? 'SCAN_IF_GAME\n' : 'SCAN\n',
+      4000
+    );
+    if (!parsed) {
       return { windowTitle: '', processName: '', boxes: [], latencyMs: 0 };
     }
+    const boxes = Array.isArray(parsed.boxes)
+      ? parsed.boxes
+      : parsed.boxes
+        ? [parsed.boxes]
+        : [];
+    return {
+      windowTitle: parsed.windowTitle ?? '',
+      processName: parsed.processName ?? '',
+      boxes,
+      latencyMs: parsed.latencyMs ?? 0,
+    };
+  }
+
+  async capturePng(onlyWhenGameFocused: boolean): Promise<ScreenPngFrame | null> {
+    const parsed = await this.sendCommand(
+      onlyWhenGameFocused ? 'CAPTURE_PNG_IF_GAME\n' : 'CAPTURE_PNG\n',
+      4000
+    );
+    if (!parsed) return null;
+    return {
+      windowTitle: parsed.windowTitle ?? '',
+      processName: parsed.processName ?? '',
+      latencyMs: parsed.latencyMs ?? 0,
+      scale: parsed.scale ?? 0.8,
+      offsetX: parsed.offsetX ?? 0,
+      offsetY: parsed.offsetY ?? 0,
+      pngBase64: parsed.pngBase64 ?? '',
+    };
+  }
+
+  private async sendCommand(
+    command: string,
+    timeoutMs: number
+  ): Promise<RawWorkerResponse | null> {
+    if (this.isBusy) return null;
 
     this.isBusy = true;
     try {
       await this.start();
       if (!this.worker || this.worker.killed) {
-        return { windowTitle: '', processName: '', boxes: [], latencyMs: 0 };
+        return null;
       }
 
-      return await new Promise<OcrFrameResult>((resolve) => {
+      return await new Promise<RawWorkerResponse>((resolve) => {
         this.pendingResolve = resolve;
         this.pendingTimeout = setTimeout(() => {
           if (this.pendingResolve) {
             const res = this.pendingResolve;
             this.clearPending();
-            res({ windowTitle: '', processName: '', boxes: [], latencyMs: 0 });
+            res({});
           }
-        }, 4000);
+        }, timeoutMs);
 
-        const command = onlyWhenGameFocused ? 'SCAN_IF_GAME\n' : 'SCAN\n';
         this.worker?.stdin.write(command);
       });
     } finally {

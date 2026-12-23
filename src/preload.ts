@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
   CurrencyUnit,
+  GameLanguage,
   OverlayHotkeys,
   OverlayState,
   UiRect,
@@ -21,6 +22,7 @@ export interface OverlayBridgeApi {
   resetPositions(): void;
   setUnit(unit: CurrencyUnit): void;
   setLeague(league: string): void;
+  setGameLanguage(lang: GameLanguage): void;
   setScanInterval(ms: number): void;
   setMinExalted(value: number): void;
   setOnlyWhenGameFocused(onlyGame: boolean): void;
@@ -69,6 +71,7 @@ const api: OverlayBridgeApi = {
   resetPositions: () => ipcRenderer.send('overlay:reset-positions'),
   setUnit: (unit) => ipcRenderer.send('overlay:set-unit', unit),
   setLeague: (league) => ipcRenderer.send('overlay:set-league', league),
+  setGameLanguage: (lang) => ipcRenderer.send('overlay:set-game-lang', lang),
   setScanInterval: (ms) => ipcRenderer.send('overlay:set-scan-interval', ms),
   setMinExalted: (value) => ipcRenderer.send('overlay:set-min-exalted', value),
   setOnlyWhenGameFocused: (onlyGame) =>

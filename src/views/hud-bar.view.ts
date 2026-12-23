@@ -11,7 +11,7 @@ import type {
 import { renderCurrencyUnitSvg, renderItemIcon } from './item-icons.view';
 
 export type SettingsTab = 'general' | 'filters' | 'ui';
-export type DemoCaseId = 'jackpot' | 'stacks' | 'duplicates' | 'contents' | 'low';
+export type DemoCaseId = 'jackpot' | 'stacks' | 'duplicates' | 'contents' | 'low' | 'thai';
 
 function formatNum(value: number): string {
   if (!Number.isFinite(value)) return '0';
@@ -79,6 +79,7 @@ function renderDemoDropBox(demoCase: DemoCaseId): string {
     { id: 'duplicates', label: 'ซ้ำ & ข้างกัน' },
     { id: 'contents', label: 'หลายคอนเทนต์' },
     { id: 'low', label: 'ราคาเล็ก' },
+    { id: 'thai', label: 'ไทย' },
   ];
 
   const tabsHtml = cases
@@ -136,6 +137,14 @@ function renderDemoDropBox(demoCase: DemoCaseId): string {
       <div class="demo-plate demo-low">Blacksmith's Whetstone</div>
       <div class="demo-plate demo-low">Armourer's Scrap</div>
       <div class="demo-plate demo-low">Orb of Transmutation</div>
+    `;
+  } else if (demoCase === 'thai') {
+    platesHtml = `
+      <div class="demo-plate demo-jackpot">Divine Orb</div>
+      <div class="demo-plate demo-high">ลางบอกเหตุคัดกรอง</div>
+      <div class="demo-plate demo-mid">แกนวิญญาณแห่งแอซคาพา</div>
+      <div class="demo-plate demo-mid">2x อักขระช่ำชองชั้นสูง</div>
+      <div class="demo-plate demo-low">Chaos Orb</div>
     `;
   } else {
     platesHtml = `
@@ -552,6 +561,14 @@ function renderSettingsPopover(
       <div class="settings-block">
         <span class="settings-label">League</span>
         <div class="pill-group">${leaguePills}</div>
+      </div>
+
+      <div class="settings-block">
+        <span class="settings-label">ภาษาเกม</span>
+        <div class="pill-group">
+          <button type="button" class="pill-btn ${settings.gameLanguage === 'en' ? 'is-active' : ''}" data-action="set-game-lang" data-lang="en">English</button>
+          <button type="button" class="pill-btn ${settings.gameLanguage === 'th' ? 'is-active' : ''}" data-action="set-game-lang" data-lang="th">ไทย (OCR)</button>
+        </div>
       </div>
 
       <div class="settings-block">

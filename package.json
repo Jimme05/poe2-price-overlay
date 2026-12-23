@@ -9,6 +9,7 @@
     "build:main": "tsc -p tsconfig.json",
     "build:view": "node scripts/build-view.mjs",
     "build": "npm run build:main && npm run build:view",
+    "sync:th": "node scripts/sync-poe2db-th.mjs",
     "dist": "npm run build && electron-builder --win nsis",
     "start": "npm run build && electron .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -66,5 +67,8 @@
     "esbuild": "^0.25.0",
     "typescript": "^5.7.3",
     "vitest": "^3.0.5"
+  },
+  "dependencies": {
+    "tesseract.js": "^7.0.0"
   }
 }

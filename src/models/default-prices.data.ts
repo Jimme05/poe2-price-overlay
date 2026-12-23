@@ -88,6 +88,7 @@ export const DEFAULT_HOTKEYS = {
 export const DEFAULT_SETTINGS: OverlaySettings = {
   league: 'Conquerors of Wraeclast',
   unit: 'ex',
+  gameLanguage: 'en',
   autoScanEnabled: true,
   scanIntervalMs: 150,
   hudVisible: true,
