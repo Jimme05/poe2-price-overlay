@@ -92,14 +92,14 @@ export function renderMapPanel(
               type="button"
               class="hud-btn ${armedAction === 'start' ? 'is-armed' : ''}"
               data-action="start-manual-map"
-              title="กด 2 ครั้งเพื่อเริ่มจับเวลาใหม่ (กันกดพลาด)"
-            >${armedAction === 'start' ? 'ยืนยันเริ่มใหม่?' : '+ เริ่มใหม่'}</button>
+              title="กด 2 ครั้งเพื่อเริ่มใหม่"
+            >${armedAction === 'start' ? 'ยืนยัน?' : '+ เริ่มใหม่'}</button>
             <button
               type="button"
               class="hud-btn hud-btn-danger ${armedAction === 'reset' ? 'is-armed' : ''}"
               data-action="reset-map-session"
-              title="กด 2 ครั้งเพื่อล้างประวัติทั้งหมด (กันกดพลาด)"
-            >${armedAction === 'reset' ? 'ยืนยันล้าง?' : 'ล้างประวัติ'}</button>
+              title="กด 2 ครั้งเพื่อล้าง"
+            >${armedAction === 'reset' ? 'ยืนยัน?' : 'ล้าง'}</button>
           </div>
         </div>
       `
@@ -114,7 +114,7 @@ export function renderMapPanel(
     >
       <div
         class="loot-panel-header map-panel-header"
-        ${isPinned ? '' : 'data-drag-target="map" title="ลากเพื่อย้ายหน้าต่าง Map Timer"'}
+        ${isPinned ? '' : 'data-drag-target="map" title="ลากเพื่อย้าย"'}
       >
         <div class="loot-header-left">
           <span class="drag-handle ${isPinned ? 'is-locked' : ''}">⋮⋮</span>
@@ -123,17 +123,17 @@ export function renderMapPanel(
             class="pin-icon-btn ${isPinned ? 'is-pinned' : ''}"
             data-interactive="true"
             data-action="toggle-map-panel-pin"
-            title="${isPinned ? 'ปลดล็อกตำแหน่ง Map Timer' : 'Pin ล็อกตำแหน่งและคลิกทะลุไปที่เกม'}"
+            title="${isPinned ? 'ปลดล็อก' : 'ล็อก'}"
           >${PIN_SVG}</button>
           <span class="loot-panel-title">TIMER</span>
         </div>
 
         <div class="loot-header-right">
-          <span class="hud-dot ${ms.clientLogFound ? 'active' : ''}" title="${ms.clientLogFound ? 'เชื่อมต่อ Client.txt แล้ว' : 'ไม่พบ Client.txt'}"></span>
+          <span class="hud-dot ${ms.clientLogFound ? 'active' : ''}" title="${ms.clientLogFound ? 'เชื่อมต่อ Client.txt' : 'ไม่พบ Client.txt'}"></span>
           ${
             isPinned
               ? ''
-              : '<button type="button" class="hud-btn hud-btn-danger map-close-btn" data-action="toggle-map-panel" title="ปิดหน้าต่างจับเวลา">×</button>'
+              : '<button type="button" class="hud-btn hud-btn-danger map-close-btn" data-action="toggle-map-panel" title="ปิด">×</button>'
           }
         </div>
       </div>
@@ -148,7 +148,7 @@ export function renderMapPanel(
           <div class="map-timer-clock">${clockText}</div>
           ${
             isPinned
-              ? `<button type="button" class="pin-icon-btn is-pinned map-pinned-unpin" data-interactive="true" data-action="toggle-map-panel-pin" title="คลิกเพื่อปลด Pin Map Timer">${PIN_SVG}</button>`
+              ? `<button type="button" class="pin-icon-btn is-pinned map-pinned-unpin" data-interactive="true" data-action="toggle-map-panel-pin" title="ปลดล็อก">${PIN_SVG}</button>`
               : ''
           }
         </div>

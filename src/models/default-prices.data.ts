@@ -31,7 +31,7 @@ export interface CategoryGroupDefinition {
 export const POE_NINJA_CATEGORY_GROUPS: CategoryGroupDefinition[] = [
   {
     id: 'general',
-    label: 'ดรอปทั่วไป (General Drops)',
+    label: 'ดรอปทั่วไป',
     shortLabel: 'ดรอปทั่วไป',
     categories: [
       { id: 'Currency', label: 'Currency' },
@@ -42,7 +42,7 @@ export const POE_NINJA_CATEGORY_GROUPS: CategoryGroupDefinition[] = [
   },
   {
     id: 'endgame',
-    label: 'บอส & เอนด์เกม (Endgame & Trials)',
+    label: 'เอนด์เกม',
     shortLabel: 'เอนด์เกม',
     categories: [
       { id: 'Fragments', label: 'Fragments' },
@@ -52,7 +52,7 @@ export const POE_NINJA_CATEGORY_GROUPS: CategoryGroupDefinition[] = [
   },
   {
     id: 'league',
-    label: 'คอนเทนต์ลีก (League Mechanics)',
+    label: 'คอนเทนต์ลีก',
     shortLabel: 'คอนเทนต์',
     categories: [
       { id: 'Delirium', label: 'Delirium' },

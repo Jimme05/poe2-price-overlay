@@ -149,11 +149,8 @@ function renderDemoDropBox(demoCase: DemoCaseId): string {
 
   return `
     <div class="demo-drop-box" id="demo-drop-box" data-interactive="true">
-      <div class="demo-drop-header" data-drag-target="demo" title="ลากเพื่อย้ายกล่องทดสอบ">
-        <div>
-          <div class="demo-drop-title">⋮⋮ พื้นที่ทดสอบ FilterBlade + Windows OCR</div>
-          <div class="demo-drop-sub">สลับเคสทดสอบได้ 4 แบบ (อ่านจาก OCR จริง)</div>
-        </div>
+      <div class="demo-drop-header" data-drag-target="demo" title="ลากเพื่อย้าย">
+        <div class="demo-drop-title">⋮⋮ ทดสอบ OCR</div>
         <button type="button" class="hud-btn" data-action="toggle-demo">ปิด</button>
       </div>
       <div class="pill-group demo-case-tabs">${tabsHtml}</div>
@@ -192,13 +189,13 @@ export function renderHudBar(
     <div class="hud-bar ${settingsOpen ? 'is-awake' : ''}" id="hud-bar" ${hudPosStyle} data-interactive="true">
       <span
         class="drag-handle ${settings.hudPinned ? 'is-locked' : ''}"
-        ${settings.hudPinned ? 'title="แถบ HUD ถูกล็อกตำแหน่งอยู่"' : 'data-drag-target="hud" title="ลากเพื่อย้ายตำแหน่งแถบ HUD"'}
+        ${settings.hudPinned ? 'title="ล็อกอยู่"' : 'data-drag-target="hud" title="ลากเพื่อย้าย"'}
       >⋮⋮</span>
       <button
         type="button"
         class="pin-icon-btn ${settings.hudPinned ? 'is-pinned' : ''}"
         data-action="toggle-hud-pin"
-        title="${settings.hudPinned ? 'ปลดล็อกตำแหน่งแถบ HUD เพื่อย้ายได้' : 'Pin ล็อกตำแหน่งแถบ HUD ไม่ให้ย้ายได้'}"
+        title="${settings.hudPinned ? 'ปลดล็อก HUD' : 'ล็อก HUD'}"
       >${PIN_SVG}</button>
 
       <span class="hud-divider"></span>
@@ -206,42 +203,42 @@ export function renderHudBar(
       <span class="hud-brand">POE2</span>
       <span class="hud-label" id="hud-live-stats">${escapeHtml(formatHudStats(state))}</span>
 
-      <button type="button" class="hud-btn ${settings.autoScanEnabled ? 'is-on' : ''}" data-action="toggle-scan" title="สลับสแกนป้ายบนพื้น (${escapeHtml(settings.hotkeys.toggleScan)})">
+      <button type="button" class="hud-btn ${settings.autoScanEnabled ? 'is-on' : ''}" data-action="toggle-scan" title="สแกน OCR (${escapeHtml(settings.hotkeys.toggleScan)})">
         OCR: ${settings.autoScanEnabled ? 'ON' : 'OFF'}
       </button>
 
-      <button type="button" class="hud-btn hud-unit-btn" data-action="cycle-unit" title="เปลี่ยนหน่วยราคา (${escapeHtml(settings.hotkeys.cycleUnit)})">
+      <button type="button" class="hud-btn hud-unit-btn" data-action="cycle-unit" title="หน่วยราคา (${escapeHtml(settings.hotkeys.cycleUnit)})">
         ${renderCurrencyUnitSvg(settings.unit, 13)}
         <span>${escapeHtml(unitLabel)}</span>
       </button>
 
-      <button type="button" class="hud-btn ${state.mapPanelOpen ? 'is-on' : ''}" data-action="toggle-map-panel" title="เปิดหน้าต่างจับเวลาลงแมพ (Client.txt)">
+      <button type="button" class="hud-btn ${state.mapPanelOpen ? 'is-on' : ''}" data-action="toggle-map-panel" title="จับเวลาแมพ">
         จับเวลา
       </button>
 
-      <button type="button" class="hud-btn ${demoDropOpen ? 'is-on' : ''}" data-action="toggle-demo" title="เปิดป้ายจำลองทดสอบ OCR (Alt+T)">
+      <button type="button" class="hud-btn ${demoDropOpen ? 'is-on' : ''}" data-action="toggle-demo" title="ทดสอบ OCR (Alt+T)">
         ทดสอบ
       </button>
 
-      <button type="button" class="hud-btn ${settingsOpen ? 'is-on' : ''}" data-action="toggle-settings" title="ตั้งค่า Overlay, ตัวกรอง และหน้าตา UI">
+      <button type="button" class="hud-btn ${settingsOpen ? 'is-on' : ''}" data-action="toggle-settings" title="ตั้งค่า">
         ตั้งค่า
       </button>
 
-      <button type="button" class="hud-btn" data-action="sync-now" title="ซิงค์ราคาล่าสุด (${escapeHtml(settings.hotkeys.syncNow)})">
+      <button type="button" class="hud-btn" data-action="sync-now" title="ซิงค์ราคา (${escapeHtml(settings.hotkeys.syncNow)})">
         ${syncStatus === 'syncing' ? 'ซิงค์...' : 'ซิงค์'}
       </button>
 
       ${
         state.updateInfo.hasUpdate && state.updateInfo.latestVersion
-          ? `<button type="button" class="hud-btn is-on" data-action="open-update" title="มีเวอร์ชันใหม่ v${escapeHtml(state.updateInfo.latestVersion)} พร้อมดาวน์โหลด">อัปเดต v${escapeHtml(state.updateInfo.latestVersion)}</button>`
+          ? `<button type="button" class="hud-btn is-on" data-action="open-update" title="ดาวน์โหลด v${escapeHtml(state.updateInfo.latestVersion)}">อัปเดต v${escapeHtml(state.updateInfo.latestVersion)}</button>`
           : ''
       }
 
-      <button type="button" class="hud-btn" data-action="toggle-hud" title="ซ่อนแถบ HUD (${escapeHtml(settings.hotkeys.toggleHud)})">
+      <button type="button" class="hud-btn" data-action="toggle-hud" title="ซ่อน HUD (${escapeHtml(settings.hotkeys.toggleHud)})">
         ซ่อน
       </button>
 
-      <button type="button" class="hud-btn hud-btn-danger" data-action="quit" title="ปิดโปรแกรม Overlay">
+      <button type="button" class="hud-btn hud-btn-danger" data-action="quit" title="ออก">
         ×
       </button>
     </div>
@@ -259,8 +256,8 @@ function renderSettingsPopover(
 
   const tabsHtml = `
     <div class="settings-header">
-      <span class="settings-title">ตั้งค่า Overlay</span>
-      <button type="button" class="hud-btn hud-btn-danger" data-action="toggle-settings" title="ปิดหน้าต่างตั้งค่า">×</button>
+      <span class="settings-title">ตั้งค่า</span>
+      <button type="button" class="hud-btn hud-btn-danger" data-action="toggle-settings" title="ปิด">×</button>
     </div>
     <div class="settings-tabs">
       <button type="button" class="settings-tab-btn ${tab === 'general' ? 'is-active' : ''}" data-action="set-settings-tab" data-tab="general">
@@ -372,7 +369,7 @@ function renderSettingsPopover(
         </div>
 
         <div class="settings-block">
-          <span class="settings-label">เลือกจับ / ซ่อนรายไอเทมตามหมวด (poe.ninja)</span>
+          <span class="settings-label">รายไอเทม</span>
           <div class="filter-view-strip">
             ${itemViews
               .map(
@@ -408,20 +405,20 @@ function renderSettingsPopover(
       { v: 1, label: '100%' },
     ];
     const idleOptions = [
-      { v: 0.25, label: 'จางมาก (25%)' },
-      { v: 0.4, label: 'จาง (40%)' },
-      { v: 0.65, label: 'กลาง (65%)' },
+      { v: 0.25, label: '25%' },
+      { v: 0.4, label: '40%' },
+      { v: 0.65, label: '65%' },
       { v: 1, label: 'ไม่จาง' },
     ];
     const scaleOptions = [
-      { v: 0.85, label: 'เล็ก (0.85x)' },
-      { v: 1, label: 'ปกติ (1.0x)' },
-      { v: 1.15, label: 'ใหญ่ (1.15x)' },
+      { v: 0.85, label: '0.85x' },
+      { v: 1, label: '1.0x' },
+      { v: 1.15, label: '1.15x' },
     ];
     const borderOptions = [
-      { v: 1, label: 'บาง (1px)' },
-      { v: 1.5, label: 'กลาง (1.5px)' },
-      { v: 2, label: 'หนา (2px)' },
+      { v: 1, label: '1px' },
+      { v: 1.5, label: '1.5px' },
+      { v: 2, label: '2px' },
     ];
     const rowOptions = [
       { v: 5, label: '5 ชิ้น' },
@@ -435,7 +432,7 @@ function renderSettingsPopover(
         ${tabsHtml}
 
         <div class="settings-block">
-          <span class="settings-label">ความโปร่งแสงพื้นหลัง (Opacity)</span>
+          <span class="settings-label">ความทึบ</span>
           <div class="pill-group">
             ${opacityOptions
               .map(
@@ -448,7 +445,7 @@ function renderSettingsPopover(
         </div>
 
         <div class="settings-block">
-          <span class="settings-label">ความจางเมื่อไม่ได้เอาเมาส์ชี้ (Idle Auto-Dim)</span>
+          <span class="settings-label">ความจางเมื่อไม่ชี้</span>
           <div class="pill-group">
             ${idleOptions
               .map(
@@ -461,7 +458,7 @@ function renderSettingsPopover(
         </div>
 
         <div class="settings-block">
-          <span class="settings-label">ขนาดหน้าต่าง UI (Scale)</span>
+          <span class="settings-label">ขนาด UI</span>
           <div class="pill-group">
             ${scaleOptions
               .map(
@@ -474,7 +471,7 @@ function renderSettingsPopover(
         </div>
 
         <div class="settings-block">
-          <span class="settings-label">ความหนาเส้นขอบทอง (Border)</span>
+          <span class="settings-label">เส้นขอบ</span>
           <div class="pill-group">
             ${borderOptions
               .map(
@@ -487,7 +484,7 @@ function renderSettingsPopover(
         </div>
 
         <div class="settings-block">
-          <span class="settings-label">จำนวนรายการสูงสุดในกล่อง Loot</span>
+          <span class="settings-label">แสดงสูงสุด</span>
           <div class="pill-group">
             ${rowOptions
               .map(
@@ -501,17 +498,17 @@ function renderSettingsPopover(
 
         <label class="settings-check">
           <input type="checkbox" ${settings.panelPinned ? 'checked' : ''} data-action="set-panel-pin" />
-          <span>Pin หน้าต่าง GROUND LOOT (ย้ายไม่ได้ + คลิกทะลุเกม)</span>
+          <span>ล็อกหน้าต่าง Loot</span>
         </label>
 
         <label class="settings-check">
           <input type="checkbox" ${settings.hudPinned ? 'checked' : ''} data-action="set-hud-pin" />
-          <span>Pin แถบ HUD (ย้ายตำแหน่งไม่ได้)</span>
+          <span>ล็อกแถบ HUD</span>
         </label>
 
         <div class="settings-actions-row">
-          <span class="settings-label">ตำแหน่งหน้าต่าง</span>
-          <button type="button" class="hud-btn" data-action="reset-positions">รีเซ็ตตำแหน่งทั้งหมด</button>
+          <span class="settings-label">ตำแหน่ง</span>
+          <button type="button" class="hud-btn" data-action="reset-positions">รีเซ็ตตำแหน่ง</button>
         </div>
       </div>
     `;
@@ -558,7 +555,7 @@ function renderSettingsPopover(
       </div>
 
       <div class="settings-block">
-        <span class="settings-label">ความเร็วสแกน OCR</span>
+        <span class="settings-label">ความเร็วสแกน</span>
         <div class="pill-group">
           ${speedOptions
             .map(
@@ -571,7 +568,7 @@ function renderSettingsPopover(
       </div>
 
       <div class="settings-block">
-        <span class="settings-label">แสดงเฉพาะราคา ≥ (${settings.unit === 'div' ? 'Divine' : settings.unit === 'chaos' ? 'Chaos' : 'Exalted'})</span>
+        <span class="settings-label">ราคาขั้นต่ำ (${settings.unit === 'div' ? 'Div' : settings.unit === 'chaos' ? 'Chaos' : 'Ex'})</span>
         <div class="pill-group">
           ${(() => {
             const divRate = snapshot.rates.divineInExalted || 312;
@@ -613,11 +610,11 @@ function renderSettingsPopover(
 
       <label class="settings-check">
         <input type="checkbox" ${settings.onlyWhenGameFocused ? 'checked' : ''} data-action="set-only-game" />
-        <span>สแกนเฉพาะตอนเปิดหน้าต่างเกม PoE2</span>
+        <span>สแกนเฉพาะในเกม</span>
       </label>
 
       <div class="settings-block">
-        <span class="settings-label">เลือกปุ่มคีย์ลัด</span>
+        <span class="settings-label">คีย์ลัด</span>
         <div class="hotkey-list">
           ${hotkeyPresets
             .map(
@@ -647,10 +644,10 @@ function renderSettingsPopover(
       </div>
 
       <div class="settings-actions-row">
-        <span class="settings-label">เวอร์ชัน v${escapeHtml(state.updateInfo.currentVersion)} · คีย์ลัดทำงานทันที</span>
+        <span class="settings-label">v${escapeHtml(state.updateInfo.currentVersion)}</span>
         <div class="pill-group">
-          <button type="button" class="hud-btn" data-action="check-update">${state.updateInfo.status === 'checking' ? 'กำลังเช็ก...' : 'เช็กอัปเดต'}</button>
-          <button type="button" class="hud-btn" data-action="reset-hotkeys">รีเซ็ตคีย์ลัด</button>
+          <button type="button" class="hud-btn" data-action="check-update">${state.updateInfo.status === 'checking' ? 'เช็ก...' : 'เช็กอัปเดต'}</button>
+          <button type="button" class="hud-btn" data-action="reset-hotkeys">รีเซ็ต</button>
         </div>
       </div>
     </div>
