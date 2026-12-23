@@ -1,0 +1,59 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  compareSemver,
+  normalizeVersion,
+  UpdateCheckerService,
+} from '../src/services/update-checker.service';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('UpdateCheckerService', () => {
+  it('compares semantic versions accurately', () => {
+    expect(normalizeVersion('v1.2.3')).toBe('1.2.3');
+    expect(compareSemver('1.0.1', '1.0.0')).toBeGreaterThan(0);
+    expect(compareSemver('v1.10.0', 'v1.2.9')).toBeGreaterThan(0);
+    expect(compareSemver('1.0.0', '1.0.0')).toBe(0);
+    expect(compareSemver('0.9.9', '1.0.0')).toBeLessThan(0);
+  });
+
+  it('detects available updates and .exe installer asset from GitHub Releases API', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          tag_name: 'v1.2.0',
+          html_url: 'https://github.com/Jimme05/poe2-price-overlay/releases/tag/v1.2.0',
+          assets: [
+            {
+              name: 'PoE2-Price-Overlay-Setup-1.2.0.exe',
+              browser_download_url:
+                'https://github.com/Jimme05/poe2-price-overlay/releases/download/v1.2.0/PoE2-Price-Overlay-Setup-1.2.0.exe',
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+
+    const checker = new UpdateCheckerService();
+    const info = await checker.checkForUpdates('1.0.0');
+
+    expect(info.status).toBe('available');
+    expect(info.hasUpdate).toBe(true);
+    expect(info.latestVersion).toBe('1.2.0');
+    expect(info.downloadUrl).toContain('PoE2-Price-Overlay-Setup-1.2.0.exe');
+  });
+
+  it('treats 404 (no releases yet) as up-to-date gracefully', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 })
+    );
+
+    const checker = new UpdateCheckerService();
+    const info = await checker.checkForUpdates('1.0.0');
+
+    expect(info.status).toBe('up-to-date');
+    expect(info.hasUpdate).toBe(false);
+  });
+});

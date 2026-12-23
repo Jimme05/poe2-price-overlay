@@ -17,11 +17,17 @@ import {
 import { PriceLookupService } from '../services/price-lookup.service';
 import { ScreenOcrService } from '../services/screen-ocr.service';
 import { TagTrackerService } from '../services/tag-tracker.service';
+import {
+  GITHUB_RELEASES_URL,
+  UpdateCheckerService,
+} from '../services/update-checker.service';
 
 export interface OverlayHostAdapter {
   readClipboard(): string;
   getCursorPoint(): { x: number; y: number };
   getScaleFactor(): number;
+  getAppVersion?(): string;
+  openExternal?(url: string): void;
 }
 
 type StateListener = (state: OverlayState) => void;
@@ -39,6 +45,7 @@ export class OverlayController {
   private readonly tracker: TagTrackerService;
   private readonly host: OverlayHostAdapter;
   private readonly clientLog: ClientLogService | null;
+  private readonly updateChecker: UpdateCheckerService;
 
   private scanLoopActive = false;
   private scanTimer: NodeJS.Timeout | null = null;
@@ -59,7 +66,8 @@ export class OverlayController {
     ocr: ScreenOcrService,
     tracker: TagTrackerService,
     host: OverlayHostAdapter,
-    clientLog: ClientLogService | null = null
+    clientLog: ClientLogService | null = null,
+    updateChecker: UpdateCheckerService = new UpdateCheckerService()
   ) {
     this.repository = repository;
     this.lookup = lookup;
@@ -67,11 +75,13 @@ export class OverlayController {
     this.tracker = tracker;
     this.host = host;
     this.clientLog = clientLog;
+    this.updateChecker = updateChecker;
 
     // Always reveal HUD on fresh app launch so user immediately sees it running
     const settings = { ...this.repository.loadSettings(), hudVisible: true };
     const snapshot = this.repository.loadCachedSnapshot();
     const detectedLogPath = this.clientLog?.getLogPath() ?? null;
+    const currentVersion = this.host.getAppVersion?.() ?? '1.0.0';
 
     this.state = {
       settings,
@@ -93,6 +103,14 @@ export class OverlayController {
         clientLogFound: detectedLogPath !== null,
       },
       mapPanelOpen: false,
+      updateInfo: {
+        currentVersion,
+        latestVersion: null,
+        hasUpdate: false,
+        releaseUrl: GITHUB_RELEASES_URL,
+        downloadUrl: null,
+        status: 'idle',
+      },
       syncStatus: snapshot.source === 'cache' ? 'synced' : 'idle',
       statusMessage:
         snapshot.source === 'cache'
@@ -120,6 +138,7 @@ export class OverlayController {
   start(): void {
     void this.ocr.start();
     void this.initializeLeaguesAndSync();
+    void this.checkForUpdates(false);
     this.startClipboardWatcher();
     this.startMapLogWatcher();
     this.marketTimer = setInterval(
@@ -670,6 +689,46 @@ export class OverlayController {
     };
 
     this.setState({ ...this.state, mapSession: nextSession });
+  }
+
+  async checkForUpdates(notifyIfUpToDate = false): Promise<void> {
+    this.setState({
+      ...this.state,
+      updateInfo: {
+        ...this.state.updateInfo,
+        status: 'checking',
+      },
+    });
+
+    const info = await this.updateChecker.checkForUpdates(
+      this.state.updateInfo.currentVersion
+    );
+    this.setState({
+      ...this.state,
+      updateInfo: info,
+    });
+
+    if (info.hasUpdate && info.latestVersion) {
+      this.showToast(
+        'info',
+        `มีเวอร์ชันใหม่ v${info.latestVersion} พร้อมดาวน์โหลด (กดปุ่มอัปเดตบนแถบ HUD)`
+      );
+    } else if (notifyIfUpToDate) {
+      this.showToast(
+        info.status === 'error' ? 'warning' : 'success',
+        info.status === 'error'
+          ? 'เช็กอัปเดตไม่สำเร็จ — ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต'
+          : `คุณใช้เวอร์ชันล่าสุดแล้ว (v${info.currentVersion})`
+      );
+    }
+  }
+
+  openUpdateRelease(): void {
+    const targetUrl =
+      this.state.updateInfo.downloadUrl ?? this.state.updateInfo.releaseUrl;
+    if (targetUrl && this.host.openExternal) {
+      this.host.openExternal(targetUrl);
+    }
   }
 
   async syncMarketPrices(): Promise<void> {

@@ -76,7 +76,7 @@ export class TrayView {
   }
 
   render(state: OverlayState): void {
-    const { settings, syncStatus, snapshot } = state;
+    const { settings, syncStatus, snapshot, updateInfo } = state;
 
     const sig = JSON.stringify({
       scan: settings.autoScanEnabled,
@@ -89,6 +89,7 @@ export class TrayView {
       sync: syncStatus,
       div: snapshot.rates.divineInExalted,
       hk: settings.hotkeys,
+      upd: `${updateInfo.currentVersion}:${updateInfo.latestVersion}:${updateInfo.hasUpdate}`,
     });
 
     if (sig === this.lastMenuSignature) return;
@@ -101,9 +102,17 @@ export class TrayView {
 
     const menu = Menu.buildFromTemplate([
       {
-        label: `PoE2 Price Overlay · กำลังทำงาน`,
+        label: `PoE2 Price Overlay v${updateInfo.currentVersion} · กำลังทำงาน`,
         enabled: false,
       },
+      ...(updateInfo.hasUpdate && updateInfo.latestVersion
+        ? [
+            {
+              label: `⬆ มีเวอร์ชันใหม่ v${updateInfo.latestVersion} — คลิกดาวน์โหลด`,
+              click: () => this.controller.openUpdateRelease(),
+            },
+          ]
+        : []),
       {
         label: `เรทปัจจุบัน: 1 Div = ${snapshot.rates.divineInExalted} Ex`,
         enabled: false,
@@ -177,6 +186,10 @@ export class TrayView {
       {
         label: 'ซิงค์ราคาตลาดล่าสุด [Alt+R]',
         click: () => void this.controller.syncMarketPrices(),
+      },
+      {
+        label: 'เช็กอัปเดตเวอร์ชัน',
+        click: () => void this.controller.checkForUpdates(true),
       },
       { type: 'separator' },
       {

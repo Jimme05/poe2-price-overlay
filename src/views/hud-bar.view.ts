@@ -231,6 +231,12 @@ export function renderHudBar(
         ${syncStatus === 'syncing' ? 'ซิงค์...' : 'ซิงค์'}
       </button>
 
+      ${
+        state.updateInfo.hasUpdate && state.updateInfo.latestVersion
+          ? `<button type="button" class="hud-btn is-on" data-action="open-update" title="มีเวอร์ชันใหม่ v${escapeHtml(state.updateInfo.latestVersion)} พร้อมดาวน์โหลด">อัปเดต v${escapeHtml(state.updateInfo.latestVersion)}</button>`
+          : ''
+      }
+
       <button type="button" class="hud-btn" data-action="toggle-hud" title="ซ่อนแถบ HUD (${escapeHtml(settings.hotkeys.toggleHud)})">
         ซ่อน
       </button>
@@ -641,8 +647,11 @@ function renderSettingsPopover(
       </div>
 
       <div class="settings-actions-row">
-        <span class="settings-label">คีย์ลัดทำงานทันทีไม่ต้องเปิดใหม่</span>
-        <button type="button" class="hud-btn" data-action="reset-hotkeys">รีเซ็ตคีย์ลัด</button>
+        <span class="settings-label">เวอร์ชัน v${escapeHtml(state.updateInfo.currentVersion)} · คีย์ลัดทำงานทันที</span>
+        <div class="pill-group">
+          <button type="button" class="hud-btn" data-action="check-update">${state.updateInfo.status === 'checking' ? 'กำลังเช็ก...' : 'เช็กอัปเดต'}</button>
+          <button type="button" class="hud-btn" data-action="reset-hotkeys">รีเซ็ตคีย์ลัด</button>
+        </div>
       </div>
     </div>
   `;

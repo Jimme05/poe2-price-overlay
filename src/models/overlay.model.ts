@@ -136,6 +136,15 @@ export interface MapSessionState {
   clientLogFound: boolean;
 }
 
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string | null;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  downloadUrl: string | null;
+  status: 'idle' | 'checking' | 'up-to-date' | 'available' | 'error';
+}
+
 export interface OverlayState {
   settings: OverlaySettings;
   availableLeagues: string[];
@@ -147,6 +156,7 @@ export interface OverlayState {
   clipboardTag: FloatingPriceTag | null;
   mapSession: MapSessionState;
   mapPanelOpen: boolean;
+  updateInfo: UpdateInfo;
   syncStatus: 'idle' | 'syncing' | 'synced' | 'fallback';
   statusMessage: string;
   isScanning: boolean;
