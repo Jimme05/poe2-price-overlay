@@ -19,7 +19,7 @@ export type ClientLogEvent =
 
 const AREA_RE = /\] Generating level (\d+) area "([^"]+)"(?: with seed (\d+))?/i;
 const LOADING_NAME_RE = /\[LOADING SCREEN\] \(([^)]+)\) Duration =/i;
-const DEATH_RE = /\] : (.+?) has been slain\.\s*$/i;
+const DEATH_RE = /\] : (.+?) (?:has been slain\.|ถูกสังหารแล้ว\.?)\s*$/i;
 
 const CANDIDATE_LOG_PATHS = [
   'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Path of Exile 2\\logs\\Client.txt',

@@ -129,6 +129,8 @@ class OverlayView {
       ph: state.settings.panelHeight,
       pin: state.settings.panelPinned,
       max: state.settings.maxLootRows,
+      gf: state.isGameFocused,
+      og: state.settings.onlyWhenGameFocused || state.isPackaged,
       tot: state.groundTotalPrimary,
       items: state.groundLoot.map(
         (e) => `${e.itemId}:${e.count}:${e.formattedTotal}`
@@ -193,6 +195,7 @@ class OverlayView {
       fv: this.filterCategoryView,
       dc: this.activeDemoCase,
       ic: state.snapshot.items.length,
+      upd: `${state.updateInfo.status}:${state.updateInfo.latestVersion}:${state.updateInfo.hasUpdate}`,
     });
 
     if (hudSig !== this.lastHudSignature && !this.activeDrag && !this.activeResize) {
@@ -349,6 +352,17 @@ class OverlayView {
   }
 
   private bindEvents(root: HTMLElement): void {
+    // CSP-safe fallback: remove broken remote item icons so inline SVG shows through
+    root.addEventListener(
+      'error',
+      (event) => {
+        if (event.target instanceof HTMLImageElement) {
+          event.target.remove();
+        }
+      },
+      true
+    );
+
     window.addEventListener('pointermove', (event) => {
       this.lastPointerX = event.clientX;
       this.lastPointerY = event.clientY;
@@ -551,6 +565,12 @@ class OverlayView {
         case 'sync-now':
           window.overlayApi.syncNow();
           break;
+        case 'check-update':
+          window.overlayApi.checkForUpdates();
+          break;
+        case 'open-update':
+          window.overlayApi.openUpdateRelease();
+          break;
         case 'quit':
           window.overlayApi.quitApp();
           break;
@@ -632,6 +652,11 @@ class OverlayView {
         case 'set-league':
           if (btn.dataset.league) {
             window.overlayApi.setLeague(btn.dataset.league);
+          }
+          break;
+        case 'set-game-lang':
+          if (btn.dataset.lang === 'en' || btn.dataset.lang === 'th') {
+            window.overlayApi.setGameLanguage(btn.dataset.lang);
           }
           break;
         case 'set-speed':

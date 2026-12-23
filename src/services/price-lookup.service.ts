@@ -2,11 +2,13 @@ import type {
   CurrencyUnit,
   ExchangeRates,
   FloatingPriceTag,
+  GameLanguage,
   GroundLootEntry,
   OcrTextBox,
   PriceItem,
   PriceTierLevel,
 } from '../models/overlay.model';
+import thaiItemIndex from '../models/thai-item-index.json';
 
 export interface GroundLootSummary {
   entries: GroundLootEntry[];
@@ -29,11 +31,15 @@ export class PriceLookupService {
   private cachedItemsRef: PriceItem[] | null = null;
   private exactMap = new Map<string, PriceItem>();
   private byLength = new Map<number, IndexedItem[]>();
+  private thaiExactMap = new Map<string, PriceItem>();
+  private thaiByLength = new Map<number, IndexedItem[]>();
 
   extractStackSize(raw: string): number {
     const cleaned = raw.trim();
-    // Leading stack: "5x Chaos Orb", "10× Exalted Orb", "3 Chaos Orb"
-    const leadMatch = cleaned.match(/^[^\w]*(\d{1,4})\s*(?:[x×]\s*|\s+)(?=[a-zA-Z])/i);
+    // Leading stack (supports English & Thai item names): "5x Chaos Orb", "2x ลางบอกเหตุคัดกรอง", "O 6x Armourer's Scrap"
+    const leadMatch = cleaned.match(
+      /^(?:[^\w\u0E00-\u0E7F]*|[a-zA-Z0-9]{1,2}\s+)?(\d{1,4})\s*(?:[x×]\s*|\s+)(?=[a-zA-Z\u0E00-\u0E7F])/i
+    );
     if (leadMatch) {
       const n = parseInt(leadMatch[1], 10);
       if (Number.isFinite(n) && n >= 1 && n <= 5000) return n;
@@ -51,7 +57,8 @@ export class PriceLookupService {
 
   normalizeText(raw: string): string {
     return raw
-      .replace(/^[^\w]*\d{1,4}\s*(?:[x×]\s*|\s+)(?=[a-zA-Z])/i, '')
+      .replace(/^[^\w]*(?:\d{1,4}|[lI|!])\s*[x×]\s+(?=[a-zA-Z])/i, '')
+      .replace(/^[^\w]*\d{1,4}\s+(?=[a-zA-Z])/i, '')
       .replace(/(?:\s+[x×]\s*\d{1,4}|\s*\(\d{1,4}\))\s*$/i, '')
       .replace(/[’'`]/g, "'")
       .replace(/[^a-zA-Z0-9'\s-]/g, ' ')
@@ -60,8 +67,20 @@ export class PriceLookupService {
       .toLowerCase();
   }
 
+  normalizeThaiKey(raw: string): string {
+    return raw
+      .replace(/^[^\w\u0E00-\u0E7F]*(?:\d{1,4}|[lI|!])\s*[x×]\s*(?=[a-zA-Z\u0E00-\u0E7F])/i, '')
+      .replace(/^[^\w\u0E00-\u0E7F]*\d{1,4}\s+(?=[a-zA-Z\u0E00-\u0E7F])/i, '')
+      .replace(/(?:\s*[x×]\s*\d{1,4}|\s*\(\d{1,4}\))\s*$/i, '')
+      .replace(/[^a-zA-Z0-9\u0E00-\u0E7F]/g, '')
+      .toLowerCase();
+  }
+
   parsePoeClipboard(clipboardText: string): ParsedClipboardItem | null {
-    if (!clipboardText || !clipboardText.includes('Rarity:')) {
+    if (
+      !clipboardText ||
+      (!clipboardText.includes('Rarity:') && !clipboardText.includes('ความหายาก:'))
+    ) {
       return null;
     }
 
@@ -70,7 +89,9 @@ export class PriceLookupService {
       .map((l) => l.trim())
       .filter((l) => l.length > 0);
 
-    const rarityIndex = lines.findIndex((l) => l.startsWith('Rarity:'));
+    const rarityIndex = lines.findIndex(
+      (l) => l.startsWith('Rarity:') || l.startsWith('ความหายาก:')
+    );
     if (rarityIndex === -1 || rarityIndex + 1 >= lines.length) {
       return null;
     }
@@ -81,9 +102,11 @@ export class PriceLookupService {
       nextLine && !nextLine.startsWith('---') ? nextLine : undefined;
 
     let stackSize = 1;
-    const stackLine = lines.find((l) => l.startsWith('Stack Size:'));
+    const stackLine = lines.find(
+      (l) => l.startsWith('Stack Size:') || l.startsWith('ขนาดกอง:')
+    );
     if (stackLine) {
-      const match = stackLine.match(/Stack Size:\s*([\d,]+)/i);
+      const match = stackLine.match(/(?:Stack Size|ขนาดกอง):\s*([\d,]+)/i);
       if (match) {
         const parsed = parseInt(match[1].replace(/,/g, ''), 10);
         if (Number.isFinite(parsed) && parsed > 0) stackSize = parsed;
@@ -93,13 +116,46 @@ export class PriceLookupService {
     return { name, baseType, stackSize };
   }
 
-  findItemByText(rawText: string, items: PriceItem[]): PriceItem | null {
-    // Reject lines containing Thai/CJK/Korean characters (e.g. chat messages)
-    if (/[\u0E00-\u0E7F\u3000-\u9FFF\uAC00-\uD7AF]/.test(rawText)) {
+  findItemByText(
+    rawText: string,
+    items: PriceItem[],
+    allowThai = false
+  ): PriceItem | null {
+    // Reject CJK/Korean always
+    if (/[\u3000-\u9FFF\uAC00-\uD7AF]/.test(rawText)) {
+      return null;
+    }
+
+    const hasThai = /[\u0E00-\u0E7F]/.test(rawText);
+    if (hasThai && !allowThai) {
       return null;
     }
 
     this.ensureIndex(items);
+
+    if (hasThai) {
+      const thaiKey = this.normalizeThaiKey(rawText);
+      if (thaiKey.length < 3) return null;
+
+      const thaiExact = this.thaiExactMap.get(thaiKey);
+      if (thaiExact) return thaiExact;
+
+      let bestThai: PriceItem | null = null;
+      let bestThaiDist = Infinity;
+      for (let len = thaiKey.length - 2; len <= thaiKey.length + 2; len++) {
+        const bucket = this.thaiByLength.get(len);
+        if (!bucket) continue;
+        for (const entry of bucket) {
+          const maxAllowed = entry.normalized.length >= 12 ? 2 : 1;
+          const dist = this.levenshtein(thaiKey, entry.normalized);
+          if (dist <= maxAllowed && dist < bestThaiDist) {
+            bestThaiDist = dist;
+            bestThai = entry.item;
+          }
+        }
+      }
+      return bestThai;
+    }
 
     const normalized = this.normalizeText(rawText);
     if (normalized.length < 4) return null;
@@ -127,6 +183,35 @@ export class PriceLookupService {
     }
 
     if (bestItem) return bestItem;
+
+    // 3. Safe exact word-window match for Expedition / Ritual rows
+    // Only allow surrounding tokens that are short icon glyphs, stack prefixes, numbers, or Ritual keywords
+    if (!/[@:<>\[\]?]/.test(rawText)) {
+      const words = normalized.split(' ').filter((w) => w.length > 0);
+      const isUiNoiseToken = (tok: string): boolean =>
+        /^(?:\d[\d,]*|(?:\d{1,4}|[li])[x]|deferred|tribute|favour|favor|reroll|cost|free|item|[a-z0-9]{1,2})$/i.test(
+          tok
+        );
+
+      if (words.length >= 2 && words.length <= 9) {
+        const maxWin = Math.min(words.length - 1, 6);
+        for (let win = maxWin; win >= 2; win--) {
+          for (let start = 0; start <= words.length - win; start++) {
+            const candidate = words.slice(start, start + win).join(' ');
+            const hit = this.exactMap.get(candidate);
+            if (!hit) continue;
+
+            const surrounding = [
+              ...words.slice(0, start),
+              ...words.slice(start + win),
+            ];
+            if (surrounding.every(isUiNoiseToken)) {
+              return hit;
+            }
+          }
+        }
+      }
+    }
 
     return null;
   }
@@ -174,14 +259,16 @@ export class PriceLookupService {
     rates: ExchangeRates,
     minExaltedToShow: number,
     hiddenCategories: string[] = [],
-    hiddenItemIds: string[] = []
+    hiddenItemIds: string[] = [],
+    gameLanguage: GameLanguage = 'en'
   ): GroundLootSummary {
     const hiddenCatSet = new Set(hiddenCategories);
     const hiddenIdSet = new Set(hiddenItemIds);
     const grouped = new Map<string, { item: PriceItem; count: number }>();
+    const allowThai = gameLanguage === 'th';
 
     for (const box of boxes) {
-      const matched = this.findItemByText(box.text, items);
+      const matched = this.findItemByText(box.text, items, allowThai);
       if (!matched) continue;
       if (matched.exaltedValue < minExaltedToShow) continue;
       if (hiddenCatSet.has(matched.category)) continue;
@@ -238,8 +325,8 @@ export class PriceLookupService {
     if (!parsed) return null;
 
     const matched =
-      this.findItemByText(parsed.name, items) ??
-      (parsed.baseType ? this.findItemByText(parsed.baseType, items) : null);
+      this.findItemByText(parsed.name, items, true) ??
+      (parsed.baseType ? this.findItemByText(parsed.baseType, items, true) : null);
 
     if (!matched) return null;
 
@@ -315,15 +402,39 @@ export class PriceLookupService {
     this.cachedItemsRef = items;
     this.exactMap.clear();
     this.byLength.clear();
+    this.thaiExactMap.clear();
+    this.thaiByLength.clear();
+
+    const noApostropheMap = new Map<string, PriceItem>();
 
     for (const item of items) {
       const normalized = this.normalizeText(item.name);
       if (!normalized) continue;
       this.exactMap.set(normalized, item);
+      noApostropheMap.set(normalized.replace(/'/g, ''), item);
+
       const entry = { item, normalized };
       const bucket = this.byLength.get(normalized.length) ?? [];
       bucket.push(entry);
       this.byLength.set(normalized.length, bucket);
+    }
+
+    for (const [thaiName, englishName] of Object.entries(
+      thaiItemIndex as Record<string, string>
+    )) {
+      const enNorm = this.normalizeText(englishName);
+      const matched =
+        this.exactMap.get(enNorm) ??
+        noApostropheMap.get(enNorm.replace(/'/g, ''));
+      if (!matched) continue;
+
+      const thaiKey = this.normalizeThaiKey(thaiName);
+      if (thaiKey.length < 3 || this.thaiExactMap.has(thaiKey)) continue;
+      this.thaiExactMap.set(thaiKey, matched);
+
+      const bucket = this.thaiByLength.get(thaiKey.length) ?? [];
+      bucket.push({ item: matched, normalized: thaiKey });
+      this.thaiByLength.set(thaiKey.length, bucket);
     }
   }
 

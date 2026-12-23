@@ -1,6 +1,7 @@
 import { AVAILABLE_LEAGUES, DEFAULT_HOTKEYS } from '../models/default-prices.data';
 import type {
   CurrencyUnit,
+  GameLanguage,
   MapRunRecord,
   MapSessionState,
   OverlayHotkeys,
@@ -17,11 +18,19 @@ import {
 import { PriceLookupService } from '../services/price-lookup.service';
 import { ScreenOcrService } from '../services/screen-ocr.service';
 import { TagTrackerService } from '../services/tag-tracker.service';
+import type { ThaiOcrService } from '../services/thai-ocr.service';
+import {
+  GITHUB_RELEASES_URL,
+  UpdateCheckerService,
+} from '../services/update-checker.service';
 
 export interface OverlayHostAdapter {
   readClipboard(): string;
   getCursorPoint(): { x: number; y: number };
   getScaleFactor(): number;
+  getAppVersion?(): string;
+  isPackaged?(): boolean;
+  openExternal?(url: string): void;
 }
 
 type StateListener = (state: OverlayState) => void;
@@ -39,6 +48,8 @@ export class OverlayController {
   private readonly tracker: TagTrackerService;
   private readonly host: OverlayHostAdapter;
   private readonly clientLog: ClientLogService | null;
+  private readonly updateChecker: UpdateCheckerService;
+  private readonly thaiOcr: ThaiOcrService | null;
 
   private scanLoopActive = false;
   private scanTimer: NodeJS.Timeout | null = null;
@@ -59,7 +70,9 @@ export class OverlayController {
     ocr: ScreenOcrService,
     tracker: TagTrackerService,
     host: OverlayHostAdapter,
-    clientLog: ClientLogService | null = null
+    clientLog: ClientLogService | null = null,
+    updateChecker: UpdateCheckerService = new UpdateCheckerService(),
+    thaiOcr: ThaiOcrService | null = null
   ) {
     this.repository = repository;
     this.lookup = lookup;
@@ -67,11 +80,15 @@ export class OverlayController {
     this.tracker = tracker;
     this.host = host;
     this.clientLog = clientLog;
+    this.updateChecker = updateChecker;
+    this.thaiOcr = thaiOcr;
 
     // Always reveal HUD on fresh app launch so user immediately sees it running
     const settings = { ...this.repository.loadSettings(), hudVisible: true };
     const snapshot = this.repository.loadCachedSnapshot();
     const detectedLogPath = this.clientLog?.getLogPath() ?? null;
+    const currentVersion = this.host.getAppVersion?.() ?? '0.1.0';
+    const isPackaged = this.host.isPackaged?.() ?? false;
 
     this.state = {
       settings,
@@ -93,14 +110,23 @@ export class OverlayController {
         clientLogFound: detectedLogPath !== null,
       },
       mapPanelOpen: false,
+      updateInfo: {
+        currentVersion,
+        latestVersion: null,
+        hasUpdate: false,
+        releaseUrl: GITHUB_RELEASES_URL,
+        downloadUrl: null,
+        status: 'idle',
+      },
       syncStatus: snapshot.source === 'cache' ? 'synced' : 'idle',
       statusMessage:
         snapshot.source === 'cache'
-          ? `พร้อมใช้งาน (แคช ${snapshot.items.length} รายการ)`
-          : 'พร้อมใช้งาน (ชุดราคามาตรฐาน)',
+          ? `พร้อมใช้ (${snapshot.items.length} ชิ้น)`
+          : 'พร้อมใช้',
       isScanning: false,
       scanLatencyMs: 0,
       isGameFocused: false,
+      isPackaged,
       activeWindowTitle: '',
       settingsOpen: false,
       demoDropOpen: false,
@@ -120,6 +146,7 @@ export class OverlayController {
   start(): void {
     void this.ocr.start();
     void this.initializeLeaguesAndSync();
+    void this.checkForUpdates(false);
     this.startClipboardWatcher();
     this.startMapLogWatcher();
     this.marketTimer = setInterval(
@@ -151,6 +178,7 @@ export class OverlayController {
   stop(): void {
     this.stopScanLoop();
     this.ocr.stop();
+    void this.thaiOcr?.stop();
     this.clientLog?.stop();
     this.tracker.reset();
     if (this.clipboardTimer) clearInterval(this.clipboardTimer);
@@ -209,12 +237,7 @@ export class OverlayController {
   toggleMapPanelPin(): void {
     const next = !this.state.settings.mapPanelPinned;
     this.updateSettings({ ...this.state.settings, mapPanelPinned: next });
-    this.showToast(
-      'info',
-      next
-        ? 'Pin หน้าต่าง Map Timer แล้ว (คลิกทะลุไปที่เกมได้)'
-        : 'ปลด Pin หน้าต่าง Map Timer แล้ว'
-    );
+    this.showToast('info', next ? 'ล็อก Timer แล้ว' : 'ปลดล็อก Timer แล้ว');
   }
 
   setMapPanelPosition(x: number, y: number): void {
@@ -288,6 +311,20 @@ export class OverlayController {
     void this.syncMarketPrices();
   }
 
+  setGameLanguage(gameLanguage: GameLanguage): void {
+    if (this.state.settings.gameLanguage === gameLanguage) return;
+    this.updateSettings({ ...this.state.settings, gameLanguage });
+    if (gameLanguage === 'en') {
+      void this.thaiOcr?.stop();
+      this.showToast('info', 'ภาษาเกม: English');
+    } else {
+      this.showToast('info', 'ภาษาเกม: ไทย (กำลังเตรียม OCR)');
+    }
+    if (this.state.settings.autoScanEnabled) {
+      void this.runSingleOcrScan();
+    }
+  }
+
   setScanInterval(scanIntervalMs: number): void {
     const clamped = Math.max(15, Math.min(2000, Math.round(scanIntervalMs)));
     this.updateSettings({ ...this.state.settings, scanIntervalMs: clamped });
@@ -350,18 +387,13 @@ export class OverlayController {
   toggleHudPin(): void {
     const next = !this.state.settings.hudPinned;
     this.updateSettings({ ...this.state.settings, hudPinned: next });
-    this.showToast('info', next ? 'ล็อกตำแหน่งแถบ HUD แล้ว' : 'ปลดล็อกตำแหน่งแถบ HUD แล้ว');
+    this.showToast('info', next ? 'ล็อก HUD แล้ว' : 'ปลดล็อก HUD แล้ว');
   }
 
   togglePanelPin(): void {
     const next = !this.state.settings.panelPinned;
     this.updateSettings({ ...this.state.settings, panelPinned: next });
-    this.showToast(
-      'info',
-      next
-        ? 'Pin หน้าต่าง Loot แล้ว (คลิกทะลุไปที่เกมได้ 100%)'
-        : 'ปลด Pin หน้าต่าง Loot แล้ว (ลากย้ายตำแหน่งได้)'
-    );
+    this.showToast('info', next ? 'ล็อก Loot แล้ว' : 'ปลดล็อก Loot แล้ว');
   }
 
   resetPositions(): void {
@@ -379,7 +411,7 @@ export class OverlayController {
       panelPinned: false,
       mapPanelPinned: false,
     });
-    this.showToast('info', 'รีเซ็ตตำแหน่งและขนาดหน้าต่างทั้งหมดแล้ว');
+    this.showToast('info', 'รีเซ็ตตำแหน่งแล้ว');
   }
 
   setUiOpacity(opacity: number): void {
@@ -451,7 +483,7 @@ export class OverlayController {
       hiddenCategories: [],
       hiddenItemIds: [],
     });
-    this.showToast('info', 'เปิดแสดงคอนเทนต์และไอเทมทั้งหมดแล้ว');
+    this.showToast('info', 'แสดงทั้งหมดแล้ว');
     if (this.state.settings.autoScanEnabled) {
       void this.runSingleOcrScan();
     }
@@ -487,7 +519,7 @@ export class OverlayController {
         [action]: clean,
       },
     });
-    this.showToast('success', `ตั้งคีย์ลัดเป็น ${clean} แล้ว`);
+    this.showToast('success', `ตั้งคีย์ลัด ${clean} แล้ว`);
   }
 
   resetHotkeys(): void {
@@ -495,7 +527,7 @@ export class OverlayController {
       ...this.state.settings,
       hotkeys: { ...DEFAULT_HOTKEYS },
     });
-    this.showToast('info', 'รีเซ็ตคีย์ลัดกลับเป็นค่าเริ่มต้นแล้ว');
+    this.showToast('info', 'รีเซ็ตคีย์ลัดแล้ว');
   }
 
   handleClientLogEvent(event: ClientLogEvent): void {
@@ -561,7 +593,7 @@ export class OverlayController {
     };
     this.lastMapTickAt = Date.now();
     this.updateMapSession(newMap, nextHistory);
-    this.showToast('info', `เริ่มจับเวลา: ${newMap.mapName} (Lv.${newMap.areaLevel})`);
+    this.showToast('info', `${newMap.mapName} (Lv.${newMap.areaLevel})`);
   }
 
   startManualMap(mapName?: string): void {
@@ -588,7 +620,7 @@ export class OverlayController {
         mapsPerHour: 0,
       },
     });
-    this.showToast('info', 'ล้างประวัติจับเวลาแมพแล้ว');
+    this.showToast('info', 'ล้างประวัติแล้ว');
   }
 
   private filterExcludedBoxes(boxes: Array<{ text: string; x: number; y: number; width: number; height: number }>) {
@@ -672,11 +704,48 @@ export class OverlayController {
     this.setState({ ...this.state, mapSession: nextSession });
   }
 
+  async checkForUpdates(notifyIfUpToDate = false): Promise<void> {
+    this.setState({
+      ...this.state,
+      updateInfo: {
+        ...this.state.updateInfo,
+        status: 'checking',
+      },
+    });
+
+    const info = await this.updateChecker.checkForUpdates(
+      this.state.updateInfo.currentVersion
+    );
+    this.setState({
+      ...this.state,
+      updateInfo: info,
+    });
+
+    if (info.hasUpdate && info.latestVersion) {
+      this.showToast('info', `มีเวอร์ชันใหม่ v${info.latestVersion}`);
+    } else if (notifyIfUpToDate) {
+      this.showToast(
+        info.status === 'error' ? 'warning' : 'success',
+        info.status === 'error'
+          ? 'เช็กอัปเดตไม่สำเร็จ'
+          : `เวอร์ชันล่าสุดแล้ว (v${info.currentVersion})`
+      );
+    }
+  }
+
+  openUpdateRelease(): void {
+    const targetUrl =
+      this.state.updateInfo.downloadUrl ?? this.state.updateInfo.releaseUrl;
+    if (targetUrl && this.host.openExternal) {
+      this.host.openExternal(targetUrl);
+    }
+  }
+
   async syncMarketPrices(): Promise<void> {
     this.setState({
       ...this.state,
       syncStatus: 'syncing',
-      statusMessage: `กำลังซิงค์ราคา (${this.state.settings.league})...`,
+      statusMessage: `กำลังซิงค์ (${this.state.settings.league})...`,
     });
 
     try {
@@ -688,7 +757,7 @@ export class OverlayController {
         unit === 'chaos'
           ? `1D = ${this.lookup.formatPrice(snapshot.rates.divineInExalted, 'chaos', snapshot.rates)}`
           : `1D = ${this.lookup.formatNumber(snapshot.rates.divineInExalted)} Ex`;
-      const msg = `ซิงค์สำเร็จจาก ${snapshot.source} (${snapshot.items.length} รายการ · ${divRateLabel})`;
+      const msg = `ซิงค์แล้ว (${snapshot.items.length} ชิ้น · ${divRateLabel})`;
       this.setState({
         ...this.state,
         snapshot,
@@ -700,7 +769,7 @@ export class OverlayController {
         void this.runSingleOcrScan();
       }
     } catch {
-      const msg = 'ซิงค์ราคาไม่สำเร็จ — ใช้ราคาแคช/มาตรฐานแทน';
+      const msg = 'ซิงค์ไม่สำเร็จ (ใช้ราคาเดิม)';
       this.setState({
         ...this.state,
         syncStatus: 'fallback',
@@ -726,9 +795,14 @@ export class OverlayController {
     this.setState({ ...this.state, isScanning: true });
 
     try {
-      const onlyGame =
-        this.state.settings.onlyWhenGameFocused && !this.state.demoDropOpen;
-      const frame = await this.ocr.captureFrame(onlyGame);
+      const onlyGame = this.state.isPackaged
+        ? true
+        : this.state.settings.onlyWhenGameFocused && !this.state.demoDropOpen;
+      const useThaiOcr =
+        this.state.settings.gameLanguage === 'th' && this.thaiOcr !== null;
+      const frame = useThaiOcr
+        ? await this.thaiOcr!.captureFrame(onlyGame)
+        : await this.ocr.captureFrame(onlyGame);
 
       const isGameFocused =
         /Path of Exile/i.test(frame.windowTitle) ||
@@ -759,7 +833,8 @@ export class OverlayController {
         this.state.snapshot.rates,
         this.state.settings.minExaltedToShow,
         this.state.settings.hiddenCategories,
-        this.state.settings.hiddenItemIds
+        this.state.settings.hiddenItemIds,
+        this.state.settings.gameLanguage
       );
 
       this.setState({

@@ -20,7 +20,7 @@ const PIN_SVG = `
 export function renderLootPanel(state: OverlayState): string {
   const { groundLoot, settings } = state;
 
-  if (!settings.autoScanEnabled || groundLoot.length === 0) {
+  if (!settings.autoScanEnabled) {
     return '';
   }
 
@@ -69,7 +69,7 @@ export function renderLootPanel(state: OverlayState): string {
         ${
           isPinned
             ? ''
-            : `<button type="button" class="loot-hide-btn" data-action="toggle-item-hidden" data-item-id="${escapeHtml(entry.itemId)}" title="ซ่อนไอเทมนี้ไม่ให้แสดงอีก">×</button>`
+            : `<button type="button" class="loot-hide-btn" data-action="toggle-item-hidden" data-item-id="${escapeHtml(entry.itemId)}" title="ซ่อนชิ้นนี้">×</button>`
         }
       </div>
     `
@@ -81,16 +81,22 @@ export function renderLootPanel(state: OverlayState): string {
       ? `<div class="loot-more-hint">+ อีก ${hiddenCount} รายการ</div>`
       : '';
 
+  const isEmpty = groundLoot.length === 0;
+  const badgeText =
+    isEmpty && (state.isPackaged || settings.onlyWhenGameFocused) && !state.isGameFocused
+      ? 'รอเข้าเกม'
+      : `${totalCount} ชิ้น`;
+
   return `
     <div
-      class="loot-panel ${isPinned ? 'is-pinned' : ''}"
+      class="loot-panel ${isPinned ? 'is-pinned' : ''} ${isEmpty ? 'is-empty' : ''}"
       id="loot-panel"
       ${posStyle}
       ${isPinned ? '' : 'data-interactive="true"'}
     >
       <div
         class="loot-panel-header"
-        ${isPinned ? '' : 'data-drag-target="panel" title="ลากเพื่อย้ายตำแหน่งหน้าต่าง"'}
+        ${isPinned ? '' : 'data-drag-target="panel" title="ลากเพื่อย้าย"'}
       >
         <div class="loot-header-left">
           <span class="drag-handle ${isPinned ? 'is-locked' : ''}">⋮⋮</span>
@@ -99,16 +105,20 @@ export function renderLootPanel(state: OverlayState): string {
             class="pin-icon-btn ${isPinned ? 'is-pinned' : ''}"
             data-interactive="true"
             data-action="toggle-panel-pin"
-            title="${isPinned ? 'คลิกเพื่อยกเลิก Pin และปลดล็อกตำแหน่ง' : 'Pin ล็อกตำแหน่งและคลิกทะลุไปที่เกม'}"
+            title="${isPinned ? 'ปลดล็อก' : 'ล็อก'}"
           >${PIN_SVG}</button>
           <span class="loot-panel-title">GROUND LOOT</span>
         </div>
 
         <div class="loot-header-right">
-          <span class="loot-count-badge">${totalCount} ชิ้น</span>
+          <span class="loot-count-badge">${badgeText}</span>
         </div>
       </div>
 
+      ${
+        isEmpty
+          ? ''
+          : `
       <div class="loot-list">
         ${rowsHtml}
         ${moreHtml}
@@ -116,7 +126,8 @@ export function renderLootPanel(state: OverlayState): string {
       ${
         isPinned
           ? ''
-          : '<div class="loot-resize-handle" data-resize-target="panel" title="ลากเพื่อปรับขนาดหน้าต่าง"></div>'
+          : '<div class="loot-resize-handle" data-resize-target="panel" title="ปรับขนาด"></div>'
+      }`
       }
     </div>
   `;

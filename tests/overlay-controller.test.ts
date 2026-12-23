@@ -205,4 +205,39 @@ describe('OverlayController full functional audit', () => {
     expect(controller.getState().syncStatus).toBe('fallback');
     expect(controller.getState().toast?.type).toBe('warning');
   });
+
+  it('forces game-only OCR when running in packaged production mode', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'poe2-packaged-test-'));
+    tempDirs.push(dir);
+    const captureFrame = vi.fn().mockResolvedValue({
+      windowTitle: 'Google Chrome',
+      processName: 'chrome',
+      boxes: [{ text: 'Divine Orb', x: 300, y: 200, width: 110, height: 22 }],
+      latencyMs: 12,
+    });
+
+    const controller = new OverlayController(
+      new MarketRepository(dir),
+      new PriceLookupService(),
+      {
+        start: vi.fn().mockResolvedValue(undefined),
+        stop: vi.fn(),
+        captureFrame,
+      } as unknown as ScreenOcrService,
+      new TagTrackerService(0, 450),
+      {
+        readClipboard: () => '',
+        getCursorPoint: () => ({ x: 0, y: 0 }),
+        getScaleFactor: () => 1,
+        isPackaged: () => true,
+      }
+    );
+
+    controller.setOnlyWhenGameFocused(false);
+    await controller.runSingleOcrScan();
+
+    expect(captureFrame).toHaveBeenCalledWith(true);
+    expect(controller.getState().isPackaged).toBe(true);
+    expect(controller.getState().groundLoot).toHaveLength(0);
+  });
 });

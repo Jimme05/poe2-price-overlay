@@ -1,7 +1,20 @@
 import type { CurrencyUnit } from '../models/overlay.model';
 
 function escapeAttr(url: string): string {
-  return url.replace(/"/g, '&quot;');
+  return url
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function isSafeIconUrl(url: string | undefined): url is string {
+  return (
+    typeof url === 'string' &&
+    (url.startsWith('https://assets.poe.ninja/') ||
+      url.startsWith('https://poe.ninja/') ||
+      url.startsWith('https://web.poecdn.com/'))
+  );
 }
 
 export function renderCurrencyUnitSvg(unit: CurrencyUnit, size = 14): string {
@@ -139,8 +152,8 @@ export function renderItemIcon(
   size = 24
 ): string {
   const fallback = getFallbackSvg(itemId, category, size);
-  const imgHtml = iconUrl
-    ? `<img class="item-icon-img" src="${escapeAttr(iconUrl)}" alt="" width="${size}" height="${size}" loading="lazy" onerror="this.remove()" />`
+  const imgHtml = isSafeIconUrl(iconUrl)
+    ? `<img class="item-icon-img" src="${escapeAttr(iconUrl)}" alt="" width="${size}" height="${size}" loading="lazy" />`
     : '';
 
   return `

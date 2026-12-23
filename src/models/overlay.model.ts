@@ -1,5 +1,7 @@
 export type CurrencyUnit = 'ex' | 'div' | 'chaos';
 
+export type GameLanguage = 'en' | 'th';
+
 export type PriceTierLevel = 'jackpot' | 'high' | 'mid' | 'low';
 
 export interface PriceItem {
@@ -81,6 +83,7 @@ export interface UiRect {
 export interface OverlaySettings {
   league: string;
   unit: CurrencyUnit;
+  gameLanguage: GameLanguage;
   autoScanEnabled: boolean;
   scanIntervalMs: number;
   hudVisible: boolean;
@@ -136,6 +139,15 @@ export interface MapSessionState {
   clientLogFound: boolean;
 }
 
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string | null;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  downloadUrl: string | null;
+  status: 'idle' | 'checking' | 'up-to-date' | 'available' | 'error';
+}
+
 export interface OverlayState {
   settings: OverlaySettings;
   availableLeagues: string[];
@@ -147,11 +159,13 @@ export interface OverlayState {
   clipboardTag: FloatingPriceTag | null;
   mapSession: MapSessionState;
   mapPanelOpen: boolean;
+  updateInfo: UpdateInfo;
   syncStatus: 'idle' | 'syncing' | 'synced' | 'fallback';
   statusMessage: string;
   isScanning: boolean;
   scanLatencyMs: number;
   isGameFocused: boolean;
+  isPackaged: boolean;
   activeWindowTitle: string;
   settingsOpen: boolean;
   demoDropOpen: boolean;

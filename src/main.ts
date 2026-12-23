@@ -5,6 +5,8 @@ import {
   globalShortcut,
   ipcMain,
   screen,
+  session,
+  shell,
 } from 'electron';
 import { join } from 'node:path';
 import {
@@ -13,11 +15,18 @@ import {
 } from './controllers/overlay.controller';
 import { TrayView } from './host/tray.view';
 import { MarketRepository } from './models/market.repository';
-import type { CurrencyUnit, OverlayHotkeys, UiRect } from './models/overlay.model';
+import type {
+  CurrencyUnit,
+  GameLanguage,
+  OverlayHotkeys,
+  UiRect,
+} from './models/overlay.model';
 import { ClientLogService } from './services/client-log.service';
 import { PriceLookupService } from './services/price-lookup.service';
 import { ScreenOcrService } from './services/screen-ocr.service';
 import { TagTrackerService } from './services/tag-tracker.service';
+import { ThaiOcrService } from './services/thai-ocr.service';
+import { UpdateCheckerService } from './services/update-checker.service';
 
 let overlayWindow: BrowserWindow | null = null;
 let controller: OverlayController | null = null;
@@ -54,7 +63,16 @@ function createOverlayWindow(): BrowserWindow {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
     },
+  });
+
+  // Block any unexpected navigation or popup windows from the overlay renderer
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event) => {
+    event.preventDefault();
   });
 
   win.removeMenu();
@@ -89,7 +107,9 @@ function registerHotkeys(ctrl: OverlayController): void {
   safeRegister(hk.cycleUnit, () => ctrl.cycleUnit());
   safeRegister(hk.toggleHud, () => ctrl.toggleHudVisibility());
   safeRegister(hk.syncNow, () => void ctrl.syncMarketPrices());
-  safeRegister('Alt+T', () => ctrl.toggleDemoDrop());
+  if (!app.isPackaged) {
+    safeRegister('Alt+T', () => ctrl.toggleDemoDrop());
+  }
 }
 
 function registerIpc(ctrl: OverlayController, win: BrowserWindow): void {
@@ -97,7 +117,9 @@ function registerIpc(ctrl: OverlayController, win: BrowserWindow): void {
   ipcMain.on('overlay:toggle-scan', () => ctrl.toggleAutoScan());
   ipcMain.on('overlay:toggle-hud', () => ctrl.toggleHudVisibility());
   ipcMain.on('overlay:toggle-settings', () => ctrl.toggleSettingsOpen());
-  ipcMain.on('overlay:toggle-demo', () => ctrl.toggleDemoDrop());
+  ipcMain.on('overlay:toggle-demo', () => {
+    if (!app.isPackaged) ctrl.toggleDemoDrop();
+  });
   ipcMain.on('overlay:toggle-hud-pin', () => ctrl.toggleHudPin());
   ipcMain.on('overlay:toggle-panel-pin', () => ctrl.togglePanelPin());
   ipcMain.on('overlay:toggle-map-panel', () => ctrl.toggleMapPanel());
@@ -108,6 +130,9 @@ function registerIpc(ctrl: OverlayController, win: BrowserWindow): void {
   ipcMain.on('overlay:reset-positions', () => ctrl.resetPositions());
   ipcMain.on('overlay:set-unit', (_e, unit: CurrencyUnit) => ctrl.setUnit(unit));
   ipcMain.on('overlay:set-league', (_e, league: string) => ctrl.setLeague(league));
+  ipcMain.on('overlay:set-game-lang', (_e, lang: GameLanguage) =>
+    ctrl.setGameLanguage(lang)
+  );
   ipcMain.on('overlay:set-scan-interval', (_e, ms: number) =>
     ctrl.setScanInterval(ms)
   );
@@ -170,6 +195,8 @@ function registerIpc(ctrl: OverlayController, win: BrowserWindow): void {
   ipcMain.on('overlay:start-manual-map', () => ctrl.startManualMap());
   ipcMain.on('overlay:reset-map-session', () => ctrl.resetMapSession());
   ipcMain.on('overlay:sync-now', () => void ctrl.syncMarketPrices());
+  ipcMain.on('overlay:check-update', () => void ctrl.checkForUpdates(true));
+  ipcMain.on('overlay:open-update', () => ctrl.openUpdateRelease());
   ipcMain.on('overlay:ignore-mouse', (_e, ignore: boolean) => {
     if (!win.isDestroyed()) {
       win.setIgnoreMouseEvents(ignore, { forward: true });
@@ -187,28 +214,45 @@ if (!gotSingleInstanceLock) {
   });
 
   app.whenReady().then(() => {
+  // Deny all browser permissions (camera, microphone, geolocation, notifications, etc.)
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => {
+    cb(false);
+  });
+
   const projectRoot = join(__dirname, '..');
   const dataDir = app.getPath('userData');
+  const ALLOWED_EXTERNAL_PREFIX = 'https://github.com/Jimme05/poe2-price-overlay/';
 
   const hostAdapter: OverlayHostAdapter = {
     readClipboard: () => clipboard.readText(),
     getCursorPoint: () => screen.getCursorScreenPoint(),
     getScaleFactor: () => screen.getPrimaryDisplay().scaleFactor,
+    getAppVersion: () => app.getVersion(),
+    isPackaged: () => app.isPackaged,
+    openExternal: (url: string) => {
+      if (typeof url === 'string' && url.startsWith(ALLOWED_EXTERNAL_PREFIX)) {
+        void shell.openExternal(url);
+      }
+    },
   };
 
   // Dependency wiring: Model -> Service -> Controller -> View
   const repository = new MarketRepository(dataDir);
   const lookup = new PriceLookupService();
   const ocr = new ScreenOcrService(projectRoot);
+  const thaiOcr = new ThaiOcrService(ocr, dataDir);
   const tracker = new TagTrackerService(0, 450);
   const clientLog = new ClientLogService();
+  const updateChecker = new UpdateCheckerService();
   controller = new OverlayController(
     repository,
     lookup,
     ocr,
     tracker,
     hostAdapter,
-    clientLog
+    clientLog,
+    updateChecker,
+    thaiOcr
   );
 
   overlayWindow = createOverlayWindow();
