@@ -1,0 +1,360 @@
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+
+Add-Type -ReferencedAssemblies System.Drawing, System.Core @"
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class FastOcrHelper {
+  [DllImport("user32.dll")]
+  public static extern bool SetProcessDPIAware();
+
+  [DllImport("user32.dll")]
+  public static extern IntPtr GetForegroundWindow();
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+
+  [DllImport("user32.dll")]
+  private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+  private static IntPtr _lastHwnd = IntPtr.Zero;
+  private static string _lastTitle = "";
+  private static string _lastProc = "";
+
+  private static Bitmap _srcBmp;
+  private static Graphics _srcGfx;
+  private static Bitmap _dstBmp;
+  private static Graphics _dstGfx;
+  private static byte[] _pixelBuf;
+
+  public static void InitCapture(int srcW, int srcH, int dstW, int dstH) {
+    _srcBmp = new Bitmap(srcW, srcH, PixelFormat.Format32bppArgb);
+    _srcGfx = Graphics.FromImage(_srcBmp);
+
+    if (dstW != srcW || dstH != srcH) {
+      _dstBmp = new Bitmap(dstW, dstH, PixelFormat.Format32bppArgb);
+      _dstGfx = Graphics.FromImage(_dstBmp);
+      _dstGfx.InterpolationMode = InterpolationMode.Bilinear;
+      _dstGfx.CompositingMode = CompositingMode.SourceCopy;
+      _dstGfx.CompositingQuality = CompositingQuality.HighSpeed;
+      _dstGfx.PixelOffsetMode = PixelOffsetMode.HighSpeed;
+    }
+
+    _pixelBuf = new byte[dstW * dstH * 4];
+  }
+
+  public static byte[] CaptureBgraBytes(int srcX, int srcY, int srcW, int srcH, int dstW, int dstH) {
+    _srcGfx.CopyFromScreen(srcX, srcY, 0, 0, new Size(srcW, srcH), CopyPixelOperation.SourceCopy);
+
+    Bitmap target = _srcBmp;
+    if (_dstBmp != null) {
+      _dstGfx.DrawImage(_srcBmp, 0, 0, dstW, dstH);
+      target = _dstBmp;
+    }
+
+    var rect = new Rectangle(0, 0, dstW, dstH);
+    var data = target.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+    try {
+      Marshal.Copy(data.Scan0, _pixelBuf, 0, _pixelBuf.Length);
+    } finally {
+      target.UnlockBits(data);
+    }
+    return _pixelBuf;
+  }
+
+  public static void DisposeCapture() {
+    if (_dstGfx != null) _dstGfx.Dispose();
+    if (_dstBmp != null) _dstBmp.Dispose();
+    if (_srcGfx != null) _srcGfx.Dispose();
+    if (_srcBmp != null) _srcBmp.Dispose();
+  }
+
+  public static string[] GetActiveWindowInfo() {
+    IntPtr hwnd = GetForegroundWindow();
+    if (hwnd == IntPtr.Zero) {
+      _lastHwnd = IntPtr.Zero;
+      _lastTitle = "";
+      _lastProc = "";
+      return new[] { "", "" };
+    }
+
+    var sb = new StringBuilder(256);
+    GetWindowText(hwnd, sb, sb.Capacity);
+    string title = sb.ToString();
+
+    if (hwnd != _lastHwnd) {
+      _lastHwnd = hwnd;
+      _lastProc = "";
+      uint pid = 0;
+      GetWindowThreadProcessId(hwnd, out pid);
+      if (pid > 0) {
+        try {
+          using (var p = Process.GetProcessById((int)pid)) {
+            _lastProc = p.ProcessName;
+          }
+        } catch {}
+      }
+    }
+    _lastTitle = title;
+    return new[] { _lastTitle, _lastProc };
+  }
+
+  public static bool IsPoE2Window(string title, string proc) {
+    return (title != null && title.IndexOf("Path of Exile", StringComparison.OrdinalIgnoreCase) >= 0)
+        || (proc != null && proc.IndexOf("PathOfExile", StringComparison.OrdinalIgnoreCase) >= 0);
+  }
+
+  private struct WordBox {
+    public string Text;
+    public double X, Y, W, H;
+    public int LineId;
+  }
+
+  public static string BuildFrameJson(
+    string title,
+    string proc,
+    long latencyMs,
+    double invScale,
+    int offsetX,
+    int offsetY,
+    string[] texts,
+    double[] xs,
+    double[] ys,
+    double[] ws,
+    double[] hs,
+    int[] lineIds
+  ) {
+    var sb = new StringBuilder(2048);
+    sb.Append("{\"windowTitle\":\"");
+    AppendEscaped(sb, title);
+    sb.Append("\",\"processName\":\"");
+    AppendEscaped(sb, proc);
+    sb.Append("\",\"latencyMs\":");
+    sb.Append(latencyMs);
+    sb.Append(",\"boxes\":[");
+
+    int count = texts != null ? texts.Length : 0;
+    if (count > 0) {
+      var byLine = new Dictionary<int, List<WordBox>>();
+      for (int i = 0; i < count; i++) {
+        int lid = lineIds[i];
+        List<WordBox> list;
+        if (!byLine.TryGetValue(lid, out list)) {
+          list = new List<WordBox>(8);
+          byLine[lid] = list;
+        }
+        list.Add(new WordBox { Text = texts[i], X = xs[i], Y = ys[i], W = ws[i], H = hs[i], LineId = lid });
+      }
+
+      bool firstBox = true;
+      var seg = new List<WordBox>(8);
+      foreach (var kv in byLine) {
+        var words = kv.Value;
+        words.Sort((a, b) => a.X.CompareTo(b.X));
+
+        seg.Clear();
+        double prevRight = -1;
+        double prevH = 14.0;
+
+        for (int i = 0; i < words.Count; i++) {
+          var w = words[i];
+          if (prevRight >= 0) {
+            double gap = w.X - prevRight;
+            double splitThreshold = Math.Max(14.0, prevH * 1.45);
+            if (gap > splitThreshold && seg.Count > 0) {
+              EmitSegment(sb, seg, invScale, offsetX, offsetY, ref firstBox);
+              seg.Clear();
+            }
+          }
+          seg.Add(w);
+          prevRight = w.X + w.W;
+          if (w.H > 0) prevH = w.H;
+        }
+        if (seg.Count > 0) {
+          EmitSegment(sb, seg, invScale, offsetX, offsetY, ref firstBox);
+        }
+      }
+    }
+
+    sb.Append("]}");
+    return sb.ToString();
+  }
+
+  private static void EmitSegment(
+    StringBuilder sb,
+    List<WordBox> seg,
+    double invScale,
+    int offsetX,
+    int offsetY,
+    ref bool firstBox
+  ) {
+    double minX = double.MaxValue, minY = double.MaxValue, maxR = 0, maxB = 0;
+    var textSb = new StringBuilder(64);
+    for (int i = 0; i < seg.Count; i++) {
+      var w = seg[i];
+      if (w.X < minX) minX = w.X;
+      if (w.Y < minY) minY = w.Y;
+      if (w.X + w.W > maxR) maxR = w.X + w.W;
+      if (w.Y + w.H > maxB) maxB = w.Y + w.H;
+      if (i > 0) textSb.Append(' ');
+      textSb.Append(w.Text);
+    }
+
+    if (!firstBox) sb.Append(',');
+    firstBox = false;
+
+    int rx = (int)Math.Round(offsetX + minX * invScale);
+    int ry = (int)Math.Round(offsetY + minY * invScale);
+    int rw = (int)Math.Round((maxR - minX) * invScale);
+    int rh = (int)Math.Round((maxB - minY) * invScale);
+
+    sb.Append("{\"text\":\"");
+    AppendEscaped(sb, textSb.ToString());
+    sb.Append("\",\"x\":");
+    sb.Append(rx);
+    sb.Append(",\"y\":");
+    sb.Append(ry);
+    sb.Append(",\"width\":");
+    sb.Append(rw);
+    sb.Append(",\"height\":");
+    sb.Append(rh);
+    sb.Append('}');
+  }
+
+  private static void AppendEscaped(StringBuilder sb, string s) {
+    if (string.IsNullOrEmpty(s)) return;
+    for (int i = 0; i < s.Length; i++) {
+      char c = s[i];
+      if (c == '\\') sb.Append("\\\\");
+      else if (c == '"') sb.Append("\\\"");
+      else if (c == '\n') sb.Append("\\n");
+      else if (c == '\r') sb.Append("\\r");
+      else if (c == '\t') sb.Append("\\t");
+      else if (c >= 32) sb.Append(c);
+    }
+  }
+}
+"@
+
+$null = [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Graphics.Imaging, ContentType = WindowsRuntime]
+$null = [Windows.Graphics.Imaging.BitmapPixelFormat, Windows.Graphics.Imaging, ContentType = WindowsRuntime]
+$null = [Windows.Graphics.Imaging.BitmapAlphaMode, Windows.Graphics.Imaging, ContentType = WindowsRuntime]
+$null = [Windows.Storage.Streams.IBuffer, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+$null = [Windows.Media.Ocr.OcrResult, Windows.Foundation, ContentType = WindowsRuntime]
+$null = [Windows.Globalization.Language, Windows.Foundation, ContentType = WindowsRuntime]
+
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+  $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+})[0]
+
+$ocrResultAsTask = $asTaskGeneric.MakeGenericMethod([Windows.Media.Ocr.OcrResult])
+
+$lang = New-Object Windows.Globalization.Language('en-US')
+$ocrEngine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
+if ($null -eq $ocrEngine) {
+  $ocrEngine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+}
+
+[FastOcrHelper]::SetProcessDPIAware() | Out-Null
+
+$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$srcX = $bounds.X
+$srcY = $bounds.Y
+$srcW = $bounds.Width
+$srcH = $bounds.Height
+
+# Downscale to 0.8x (36% fewer pixels -> significantly faster WinRT OCR while keeping FilterBlade labels crisp)
+$scale = 0.8
+$invScale = 1.0 / $scale
+$dstW = [Math]::Max(320, [int][Math]::Round($srcW * $scale))
+$dstH = [Math]::Max(200, [int][Math]::Round($srcH * $scale))
+
+[FastOcrHelper]::InitCapture($srcW, $srcH, $dstW, $dstH)
+$bgraFormat = [Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8
+$alphaIgnore = [Windows.Graphics.Imaging.BitmapAlphaMode]::Ignore
+
+[Console]::Out.WriteLine('{"ready":true}')
+[Console]::Out.Flush()
+
+try {
+  while ($null -ne ($cmd = [Console]::In.ReadLine())) {
+    $trimmed = $cmd.Trim()
+    if ($trimmed -eq 'QUIT') { break }
+    if ($trimmed -ne 'SCAN' -and $trimmed -ne 'SCAN_IF_GAME') { continue }
+
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $winInfo = [FastOcrHelper]::GetActiveWindowInfo()
+    $title = $winInfo[0]
+    $proc = $winInfo[1]
+
+    if ($trimmed -eq 'SCAN_IF_GAME' -and -not [FastOcrHelper]::IsPoE2Window($title, $proc)) {
+      $sw.Stop()
+      $json = [FastOcrHelper]::BuildFrameJson($title, $proc, $sw.ElapsedMilliseconds, $invScale, $srcX, $srcY, $null, $null, $null, $null, $null, $null)
+      [Console]::Out.WriteLine($json)
+      [Console]::Out.Flush()
+      continue
+    }
+
+    try {
+      $bytes = [FastOcrHelper]::CaptureBgraBytes($srcX, $srcY, $srcW, $srcH, $dstW, $dstH)
+      $ibuf = [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions]::AsBuffer($bytes)
+      $sb = [Windows.Graphics.Imaging.SoftwareBitmap]::CreateCopyFromBuffer($ibuf, $bgraFormat, $dstW, $dstH, $alphaIgnore)
+
+      try {
+        $ocrTask = $ocrResultAsTask.Invoke($null, @($ocrEngine.RecognizeAsync($sb)))
+        $ocrTask.Wait(-1) | Out-Null
+        $ocrResult = $ocrTask.Result
+      } finally {
+        $sb.Dispose()
+      }
+
+      $tList = New-Object System.Collections.Generic.List[string]
+      $xList = New-Object System.Collections.Generic.List[double]
+      $yList = New-Object System.Collections.Generic.List[double]
+      $wList = New-Object System.Collections.Generic.List[double]
+      $hList = New-Object System.Collections.Generic.List[double]
+      $lList = New-Object System.Collections.Generic.List[int]
+
+      $lineIdx = 0
+      foreach ($line in $ocrResult.Lines) {
+        foreach ($word in $line.Words) {
+          $r = $word.BoundingRect
+          $tList.Add($word.Text)
+          $xList.Add($r.X)
+          $yList.Add($r.Y)
+          $wList.Add($r.Width)
+          $hList.Add($r.Height)
+          $lList.Add($lineIdx)
+        }
+        $lineIdx++
+      }
+
+      $sw.Stop()
+      $json = [FastOcrHelper]::BuildFrameJson(
+        $title, $proc, $sw.ElapsedMilliseconds, $invScale, $srcX, $srcY,
+        $tList.ToArray(), $xList.ToArray(), $yList.ToArray(), $wList.ToArray(), $hList.ToArray(), $lList.ToArray()
+      )
+      [Console]::Out.WriteLine($json)
+      [Console]::Out.Flush()
+    } catch {
+      $sw.Stop()
+      $json = [FastOcrHelper]::BuildFrameJson($title, $proc, $sw.ElapsedMilliseconds, $invScale, $srcX, $srcY, $null, $null, $null, $null, $null, $null)
+      [Console]::Out.WriteLine($json)
+      [Console]::Out.Flush()
+    }
+  }
+} finally {
+  [FastOcrHelper]::DisposeCapture()
+}

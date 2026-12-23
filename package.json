@@ -1,0 +1,22 @@
+{
+  "name": "poe2-price-overlay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Path of Exile 2 transparent click-through price tag overlay compatible with FilterBlade",
+  "main": "dist/main.js",
+  "scripts": {
+    "build:main": "tsc -p tsconfig.json",
+    "build:view": "node scripts/build-view.mjs",
+    "build": "npm run build:main && npm run build:view",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "electron": "^35.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  }
+}
