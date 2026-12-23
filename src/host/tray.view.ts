@@ -97,86 +97,86 @@ export class TrayView {
 
     const ocrLabel = settings.autoScanEnabled ? 'ON' : 'OFF';
     this.tray.setToolTip(
-      `PoE2 Price Overlay — กำลังทำงาน (OCR: ${ocrLabel} · 1D=${snapshot.rates.divineInExalted}Ex)`
+      `PoE2 Price Overlay (OCR: ${ocrLabel} · 1D=${snapshot.rates.divineInExalted}Ex)`
     );
 
     const menu = Menu.buildFromTemplate([
       {
-        label: `PoE2 Price Overlay v${updateInfo.currentVersion} · กำลังทำงาน`,
+        label: `PoE2 Price Overlay v${updateInfo.currentVersion}`,
         enabled: false,
       },
       ...(updateInfo.hasUpdate && updateInfo.latestVersion
         ? [
             {
-              label: `⬆ มีเวอร์ชันใหม่ v${updateInfo.latestVersion} — คลิกดาวน์โหลด`,
+              label: `อัปเดตใหม่ v${updateInfo.latestVersion}`,
               click: () => this.controller.openUpdateRelease(),
             },
           ]
         : []),
       {
-        label: `เรทปัจจุบัน: 1 Div = ${snapshot.rates.divineInExalted} Ex`,
+        label: `1 Div = ${snapshot.rates.divineInExalted} Ex`,
         enabled: false,
       },
       { type: 'separator' },
       {
-        label: `สแกนป้ายบนพื้น (OCR) [${settings.hotkeys.toggleScan}]`,
+        label: `สแกน OCR [${settings.hotkeys.toggleScan}]`,
         type: 'checkbox',
         checked: settings.autoScanEnabled,
         click: () => this.controller.toggleAutoScan(),
       },
       {
-        label: `แสดงแถบควบคุม HUD [${settings.hotkeys.toggleHud}]`,
+        label: `แสดง HUD [${settings.hotkeys.toggleHud}]`,
         type: 'checkbox',
         checked: settings.hudVisible,
         click: () => this.controller.toggleHudVisibility(),
       },
       {
-        label: `Pin ล็อกหน้าต่าง Loot (คลิกทะลุ)`,
+        label: 'ล็อก Loot',
         type: 'checkbox',
         checked: settings.panelPinned,
         click: () => this.controller.togglePanelPin(),
       },
       {
-        label: `Pin ล็อกแถบ HUD`,
+        label: 'ล็อก HUD',
         type: 'checkbox',
         checked: settings.hudPinned,
         click: () => this.controller.toggleHudPin(),
       },
       {
-        label: `รีเซ็ตตำแหน่งหน้าต่างทั้งหมด`,
+        label: 'รีเซ็ตตำแหน่ง',
         click: () => this.controller.resetPositions(),
       },
       {
-        label: `สแกนเฉพาะตอนเปิดเกม PoE2`,
+        label: 'สแกนเฉพาะในเกม',
         type: 'checkbox',
         checked: settings.onlyWhenGameFocused,
         click: () =>
           this.controller.setOnlyWhenGameFocused(!settings.onlyWhenGameFocused),
       },
       {
-        label: `ป้ายจำลองทดสอบ OCR [Alt+T]`,
+        label: 'ทดสอบ OCR [Alt+T]',
         type: 'checkbox',
         checked: state.demoDropOpen,
         click: () => this.controller.toggleDemoDrop(),
       },
       { type: 'separator' },
       {
-        label: 'หน่วยราคาที่แสดง',
+        label: 'หน่วยราคา',
         submenu: [
           {
-            label: 'Exalted Orb (Ex)',
+            label: 'Exalted (Ex)',
             type: 'radio',
             checked: settings.unit === 'ex',
             click: () => this.controller.setUnit('ex'),
           },
           {
-            label: 'Divine Orb (Div)',
+            label: 'Divine (Div)',
             type: 'radio',
             checked: settings.unit === 'div',
             click: () => this.controller.setUnit('div'),
           },
           {
-            label: 'Chaos Orb (c)',
+            label: 'Chaos (c)',
             type: 'radio',
             checked: settings.unit === 'chaos',
             click: () => this.controller.setUnit('chaos'),
@@ -184,16 +184,16 @@ export class TrayView {
         ],
       },
       {
-        label: 'ซิงค์ราคาตลาดล่าสุด [Alt+R]',
+        label: 'ซิงค์ราคา [Alt+R]',
         click: () => void this.controller.syncMarketPrices(),
       },
       {
-        label: 'เช็กอัปเดตเวอร์ชัน',
+        label: 'เช็กอัปเดต',
         click: () => void this.controller.checkForUpdates(true),
       },
       { type: 'separator' },
       {
-        label: 'ออกจากโปรแกรม (Quit)',
+        label: 'ออก',
         click: () => app.quit(),
       },
     ]);

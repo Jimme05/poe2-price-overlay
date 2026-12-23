@@ -114,8 +114,8 @@ export class OverlayController {
       syncStatus: snapshot.source === 'cache' ? 'synced' : 'idle',
       statusMessage:
         snapshot.source === 'cache'
-          ? `พร้อมใช้งาน (แคช ${snapshot.items.length} รายการ)`
-          : 'พร้อมใช้งาน (ชุดราคามาตรฐาน)',
+          ? `พร้อมใช้ (${snapshot.items.length} ชิ้น)`
+          : 'พร้อมใช้',
       isScanning: false,
       scanLatencyMs: 0,
       isGameFocused: false,
@@ -228,12 +228,7 @@ export class OverlayController {
   toggleMapPanelPin(): void {
     const next = !this.state.settings.mapPanelPinned;
     this.updateSettings({ ...this.state.settings, mapPanelPinned: next });
-    this.showToast(
-      'info',
-      next
-        ? 'Pin หน้าต่าง Map Timer แล้ว (คลิกทะลุไปที่เกมได้)'
-        : 'ปลด Pin หน้าต่าง Map Timer แล้ว'
-    );
+    this.showToast('info', next ? 'ล็อก Timer แล้ว' : 'ปลดล็อก Timer แล้ว');
   }
 
   setMapPanelPosition(x: number, y: number): void {
@@ -369,18 +364,13 @@ export class OverlayController {
   toggleHudPin(): void {
     const next = !this.state.settings.hudPinned;
     this.updateSettings({ ...this.state.settings, hudPinned: next });
-    this.showToast('info', next ? 'ล็อกตำแหน่งแถบ HUD แล้ว' : 'ปลดล็อกตำแหน่งแถบ HUD แล้ว');
+    this.showToast('info', next ? 'ล็อก HUD แล้ว' : 'ปลดล็อก HUD แล้ว');
   }
 
   togglePanelPin(): void {
     const next = !this.state.settings.panelPinned;
     this.updateSettings({ ...this.state.settings, panelPinned: next });
-    this.showToast(
-      'info',
-      next
-        ? 'Pin หน้าต่าง Loot แล้ว (คลิกทะลุไปที่เกมได้ 100%)'
-        : 'ปลด Pin หน้าต่าง Loot แล้ว (ลากย้ายตำแหน่งได้)'
-    );
+    this.showToast('info', next ? 'ล็อก Loot แล้ว' : 'ปลดล็อก Loot แล้ว');
   }
 
   resetPositions(): void {
@@ -398,7 +388,7 @@ export class OverlayController {
       panelPinned: false,
       mapPanelPinned: false,
     });
-    this.showToast('info', 'รีเซ็ตตำแหน่งและขนาดหน้าต่างทั้งหมดแล้ว');
+    this.showToast('info', 'รีเซ็ตตำแหน่งแล้ว');
   }
 
   setUiOpacity(opacity: number): void {
@@ -470,7 +460,7 @@ export class OverlayController {
       hiddenCategories: [],
       hiddenItemIds: [],
     });
-    this.showToast('info', 'เปิดแสดงคอนเทนต์และไอเทมทั้งหมดแล้ว');
+    this.showToast('info', 'แสดงทั้งหมดแล้ว');
     if (this.state.settings.autoScanEnabled) {
       void this.runSingleOcrScan();
     }
@@ -506,7 +496,7 @@ export class OverlayController {
         [action]: clean,
       },
     });
-    this.showToast('success', `ตั้งคีย์ลัดเป็น ${clean} แล้ว`);
+    this.showToast('success', `ตั้งคีย์ลัด ${clean} แล้ว`);
   }
 
   resetHotkeys(): void {
@@ -514,7 +504,7 @@ export class OverlayController {
       ...this.state.settings,
       hotkeys: { ...DEFAULT_HOTKEYS },
     });
-    this.showToast('info', 'รีเซ็ตคีย์ลัดกลับเป็นค่าเริ่มต้นแล้ว');
+    this.showToast('info', 'รีเซ็ตคีย์ลัดแล้ว');
   }
 
   handleClientLogEvent(event: ClientLogEvent): void {
@@ -580,7 +570,7 @@ export class OverlayController {
     };
     this.lastMapTickAt = Date.now();
     this.updateMapSession(newMap, nextHistory);
-    this.showToast('info', `เริ่มจับเวลา: ${newMap.mapName} (Lv.${newMap.areaLevel})`);
+    this.showToast('info', `${newMap.mapName} (Lv.${newMap.areaLevel})`);
   }
 
   startManualMap(mapName?: string): void {
@@ -607,7 +597,7 @@ export class OverlayController {
         mapsPerHour: 0,
       },
     });
-    this.showToast('info', 'ล้างประวัติจับเวลาแมพแล้ว');
+    this.showToast('info', 'ล้างประวัติแล้ว');
   }
 
   private filterExcludedBoxes(boxes: Array<{ text: string; x: number; y: number; width: number; height: number }>) {
@@ -709,16 +699,13 @@ export class OverlayController {
     });
 
     if (info.hasUpdate && info.latestVersion) {
-      this.showToast(
-        'info',
-        `มีเวอร์ชันใหม่ v${info.latestVersion} พร้อมดาวน์โหลด (กดปุ่มอัปเดตบนแถบ HUD)`
-      );
+      this.showToast('info', `มีเวอร์ชันใหม่ v${info.latestVersion}`);
     } else if (notifyIfUpToDate) {
       this.showToast(
         info.status === 'error' ? 'warning' : 'success',
         info.status === 'error'
-          ? 'เช็กอัปเดตไม่สำเร็จ — ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต'
-          : `คุณใช้เวอร์ชันล่าสุดแล้ว (v${info.currentVersion})`
+          ? 'เช็กอัปเดตไม่สำเร็จ'
+          : `เวอร์ชันล่าสุดแล้ว (v${info.currentVersion})`
       );
     }
   }
@@ -735,7 +722,7 @@ export class OverlayController {
     this.setState({
       ...this.state,
       syncStatus: 'syncing',
-      statusMessage: `กำลังซิงค์ราคา (${this.state.settings.league})...`,
+      statusMessage: `กำลังซิงค์ (${this.state.settings.league})...`,
     });
 
     try {
@@ -747,7 +734,7 @@ export class OverlayController {
         unit === 'chaos'
           ? `1D = ${this.lookup.formatPrice(snapshot.rates.divineInExalted, 'chaos', snapshot.rates)}`
           : `1D = ${this.lookup.formatNumber(snapshot.rates.divineInExalted)} Ex`;
-      const msg = `ซิงค์สำเร็จจาก ${snapshot.source} (${snapshot.items.length} รายการ · ${divRateLabel})`;
+      const msg = `ซิงค์แล้ว (${snapshot.items.length} ชิ้น · ${divRateLabel})`;
       this.setState({
         ...this.state,
         snapshot,
@@ -759,7 +746,7 @@ export class OverlayController {
         void this.runSingleOcrScan();
       }
     } catch {
-      const msg = 'ซิงค์ราคาไม่สำเร็จ — ใช้ราคาแคช/มาตรฐานแทน';
+      const msg = 'ซิงค์ไม่สำเร็จ (ใช้ราคาเดิม)';
       this.setState({
         ...this.state,
         syncStatus: 'fallback',
