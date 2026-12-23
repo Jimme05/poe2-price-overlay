@@ -73,6 +73,49 @@ public static class FastOcrHelper {
     return _pixelBuf;
   }
 
+  public static string CapturePngBase64(int srcX, int srcY, int srcW, int srcH, int dstW, int dstH) {
+    _srcGfx.CopyFromScreen(srcX, srcY, 0, 0, new Size(srcW, srcH), CopyPixelOperation.SourceCopy);
+
+    Bitmap target = _srcBmp;
+    if (_dstBmp != null) {
+      _dstGfx.DrawImage(_srcBmp, 0, 0, dstW, dstH);
+      target = _dstBmp;
+    }
+
+    using (var ms = new System.IO.MemoryStream()) {
+      target.Save(ms, ImageFormat.Png);
+      return Convert.ToBase64String(ms.ToArray());
+    }
+  }
+
+  public static string BuildPngJson(
+    string title,
+    string proc,
+    long latencyMs,
+    double scale,
+    int offsetX,
+    int offsetY,
+    string pngBase64
+  ) {
+    var sb = new StringBuilder((pngBase64 != null ? pngBase64.Length : 0) + 256);
+    sb.Append("{\"windowTitle\":\"");
+    AppendEscaped(sb, title);
+    sb.Append("\",\"processName\":\"");
+    AppendEscaped(sb, proc);
+    sb.Append("\",\"latencyMs\":");
+    sb.Append(latencyMs);
+    sb.Append(",\"scale\":");
+    sb.Append(scale.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    sb.Append(",\"offsetX\":");
+    sb.Append(offsetX);
+    sb.Append(",\"offsetY\":");
+    sb.Append(offsetY);
+    sb.Append(",\"pngBase64\":\"");
+    if (!string.IsNullOrEmpty(pngBase64)) sb.Append(pngBase64);
+    sb.Append("\"}");
+    return sb.ToString();
+  }
+
   public static void DisposeCapture() {
     if (_dstGfx != null) _dstGfx.Dispose();
     if (_dstBmp != null) _dstBmp.Dispose();
@@ -292,6 +335,35 @@ try {
   while ($null -ne ($cmd = [Console]::In.ReadLine())) {
     $trimmed = $cmd.Trim()
     if ($trimmed -eq 'QUIT') { break }
+    if ($trimmed -eq 'CAPTURE_PNG' -or $trimmed -eq 'CAPTURE_PNG_IF_GAME') {
+      $sw = [System.Diagnostics.Stopwatch]::StartNew()
+      $winInfo = [FastOcrHelper]::GetActiveWindowInfo()
+      $title = $winInfo[0]
+      $proc = $winInfo[1]
+
+      if ($trimmed -eq 'CAPTURE_PNG_IF_GAME' -and -not [FastOcrHelper]::IsPoE2Window($title, $proc)) {
+        $sw.Stop()
+        $json = [FastOcrHelper]::BuildPngJson($title, $proc, $sw.ElapsedMilliseconds, $scale, $srcX, $srcY, "")
+        [Console]::Out.WriteLine($json)
+        [Console]::Out.Flush()
+        continue
+      }
+
+      try {
+        $b64 = [FastOcrHelper]::CapturePngBase64($srcX, $srcY, $srcW, $srcH, $dstW, $dstH)
+        $sw.Stop()
+        $json = [FastOcrHelper]::BuildPngJson($title, $proc, $sw.ElapsedMilliseconds, $scale, $srcX, $srcY, $b64)
+        [Console]::Out.WriteLine($json)
+        [Console]::Out.Flush()
+      } catch {
+        $sw.Stop()
+        $json = [FastOcrHelper]::BuildPngJson($title, $proc, $sw.ElapsedMilliseconds, $scale, $srcX, $srcY, "")
+        [Console]::Out.WriteLine($json)
+        [Console]::Out.Flush()
+      }
+      continue
+    }
+
     if ($trimmed -ne 'SCAN' -and $trimmed -ne 'SCAN_IF_GAME') { continue }
 
     $sw = [System.Diagnostics.Stopwatch]::StartNew()

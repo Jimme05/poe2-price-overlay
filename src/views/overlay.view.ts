@@ -654,6 +654,11 @@ class OverlayView {
             window.overlayApi.setLeague(btn.dataset.league);
           }
           break;
+        case 'set-game-lang':
+          if (btn.dataset.lang === 'en' || btn.dataset.lang === 'th') {
+            window.overlayApi.setGameLanguage(btn.dataset.lang);
+          }
+          break;
         case 'set-speed':
           if (btn.dataset.speed) {
             window.overlayApi.setScanInterval(Number(btn.dataset.speed));

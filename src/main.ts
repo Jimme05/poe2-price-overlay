@@ -15,11 +15,18 @@ import {
 } from './controllers/overlay.controller';
 import { TrayView } from './host/tray.view';
 import { MarketRepository } from './models/market.repository';
-import type { CurrencyUnit, OverlayHotkeys, UiRect } from './models/overlay.model';
+import type {
+  CurrencyUnit,
+  GameLanguage,
+  OverlayHotkeys,
+  UiRect,
+} from './models/overlay.model';
 import { ClientLogService } from './services/client-log.service';
 import { PriceLookupService } from './services/price-lookup.service';
 import { ScreenOcrService } from './services/screen-ocr.service';
 import { TagTrackerService } from './services/tag-tracker.service';
+import { ThaiOcrService } from './services/thai-ocr.service';
+import { UpdateCheckerService } from './services/update-checker.service';
 
 let overlayWindow: BrowserWindow | null = null;
 let controller: OverlayController | null = null;
@@ -119,6 +126,9 @@ function registerIpc(ctrl: OverlayController, win: BrowserWindow): void {
   ipcMain.on('overlay:reset-positions', () => ctrl.resetPositions());
   ipcMain.on('overlay:set-unit', (_e, unit: CurrencyUnit) => ctrl.setUnit(unit));
   ipcMain.on('overlay:set-league', (_e, league: string) => ctrl.setLeague(league));
+  ipcMain.on('overlay:set-game-lang', (_e, lang: GameLanguage) =>
+    ctrl.setGameLanguage(lang)
+  );
   ipcMain.on('overlay:set-scan-interval', (_e, ms: number) =>
     ctrl.setScanInterval(ms)
   );
@@ -226,15 +236,19 @@ if (!gotSingleInstanceLock) {
   const repository = new MarketRepository(dataDir);
   const lookup = new PriceLookupService();
   const ocr = new ScreenOcrService(projectRoot);
+  const thaiOcr = new ThaiOcrService(ocr, dataDir);
   const tracker = new TagTrackerService(0, 450);
   const clientLog = new ClientLogService();
+  const updateChecker = new UpdateCheckerService();
   controller = new OverlayController(
     repository,
     lookup,
     ocr,
     tracker,
     hostAdapter,
-    clientLog
+    clientLog,
+    updateChecker,
+    thaiOcr
   );
 
   overlayWindow = createOverlayWindow();

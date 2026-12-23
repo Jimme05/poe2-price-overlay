@@ -197,6 +197,61 @@ describe('PriceLookupService', () => {
     expect(matchedIds).toContain('omen-of-whittling');
     expect(matchedIds).toContain('an-audience-with-the-king');
   });
+
+  it('matches Thai items via poe2db.tw/th index in TH mode and Thai Ctrl+C clipboard', () => {
+    const customItems = [
+      ...DEFAULT_PRICE_ITEMS,
+      { id: 'greater-adept-rune', name: 'Greater Adept Rune', category: 'Runes', exaltedValue: 1.51 },
+    ];
+
+    // TH ground OCR (including Tesseract extra spacing and leading stack)
+    const summary = lookup.summarizeGroundLoot(
+      [
+        { text: 'แกน วิญญาณ แห่ง แอซคาพา', x: 300, y: 120, width: 220, height: 22 },
+        { text: 'ลางบอกเหตุคัดกรอง', x: 300, y: 160, width: 180, height: 22 },
+        { text: '2x อักขระช่ำชองชั้นสูง', x: 300, y: 200, width: 200, height: 22 },
+        { text: 'สวัสดีครับ มีของขายไหม', x: 50, y: 500, width: 240, height: 18 },
+      ],
+      customItems,
+      'ex',
+      TEST_RATES,
+      0,
+      [],
+      [],
+      'th'
+    );
+
+    expect(summary.entries.map((e) => e.itemId)).toEqual(
+      expect.arrayContaining([
+        'soul-core-of-azcapa',
+        'omen-of-whittling',
+        'greater-adept-rune',
+      ])
+    );
+    expect(summary.entries).toHaveLength(3);
+    expect(
+      summary.entries.find((e) => e.itemId === 'greater-adept-rune')?.count
+    ).toBe(2);
+
+    // Thai Ctrl+C clipboard
+    const thaiClip = [
+      'ความหายาก: เงินตรา',
+      'ลางบอกเหตุคัดกรอง',
+      '--------',
+      'ขนาดกอง: 3/10',
+    ].join('\n');
+    const tag = lookup.buildClipboardTag(
+      thaiClip,
+      customItems,
+      'ex',
+      TEST_RATES,
+      100,
+      100
+    );
+    expect(tag).not.toBeNull();
+    expect(tag?.itemId).toBe('omen-of-whittling');
+    expect(tag?.itemName).toBe('Omen of Whittling ×3');
+  });
 });
 
 describe('TagTrackerService', () => {
