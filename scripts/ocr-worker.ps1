@@ -37,21 +37,36 @@ public static class FastOcrHelper {
   private static Bitmap _dstBmp;
   private static Graphics _dstGfx;
   private static byte[] _pixelBuf;
+  private static byte[] _workBuf;
+  private static int _curSrcW = 0;
+  private static int _curSrcH = 0;
+  private static int _curDstW = 0;
+  private static int _curDstH = 0;
 
   public static void InitCapture(int srcW, int srcH, int dstW, int dstH) {
+    if (_srcBmp != null && _curSrcW == srcW && _curSrcH == srcH && _curDstW == dstW && _curDstH == dstH) {
+      return;
+    }
+    DisposeCapture();
+    _curSrcW = srcW;
+    _curSrcH = srcH;
+    _curDstW = dstW;
+    _curDstH = dstH;
+
     _srcBmp = new Bitmap(srcW, srcH, PixelFormat.Format32bppArgb);
     _srcGfx = Graphics.FromImage(_srcBmp);
 
     if (dstW != srcW || dstH != srcH) {
       _dstBmp = new Bitmap(dstW, dstH, PixelFormat.Format32bppArgb);
       _dstGfx = Graphics.FromImage(_dstBmp);
-      _dstGfx.InterpolationMode = InterpolationMode.Bilinear;
+      _dstGfx.InterpolationMode = InterpolationMode.HighQualityBicubic;
       _dstGfx.CompositingMode = CompositingMode.SourceCopy;
-      _dstGfx.CompositingQuality = CompositingQuality.HighSpeed;
-      _dstGfx.PixelOffsetMode = PixelOffsetMode.HighSpeed;
+      _dstGfx.CompositingQuality = CompositingQuality.HighQuality;
+      _dstGfx.PixelOffsetMode = PixelOffsetMode.HighQuality;
     }
 
     _pixelBuf = new byte[dstW * dstH * 4];
+    _workBuf = new byte[dstW * dstH * 4];
   }
 
   public static byte[] CaptureBgraBytes(int srcX, int srcY, int srcW, int srcH, int dstW, int dstH) {
@@ -70,7 +85,59 @@ public static class FastOcrHelper {
     } finally {
       target.UnlockBits(data);
     }
-    return _pixelBuf;
+
+    // Suppress thin (1-3px) bright horizontal borders around dark FilterBlade ground loot plates
+    // so WinRT OCR does not drop text boxed inside bright rectangle borders, while preserving
+    // solid white-background jackpot plates.
+    Buffer.BlockCopy(_pixelBuf, 0, _workBuf, 0, _pixelBuf.Length);
+    int stride = dstW * 4;
+    for (int y = 3; y < dstH - 3; y++) {
+      int rowOff = y * stride;
+      int runStart = -1;
+      int prevR = 0, prevG = 0, prevB = 0;
+
+      for (int x = 0; x <= dstW; x++) {
+        bool isBright = false;
+        bool sameAsPrev = false;
+        int r = 0, g = 0, b = 0;
+        if (x < dstW) {
+          int idx = rowOff + x * 4;
+          b = _pixelBuf[idx]; g = _pixelBuf[idx + 1]; r = _pixelBuf[idx + 2];
+          int luma = (r * 77 + g * 150 + b * 29) >> 8;
+          isBright = luma > 95;
+          sameAsPrev = runStart >= 0 && Math.Abs(r - prevR) < 18 && Math.Abs(g - prevG) < 18 && Math.Abs(b - prevB) < 18;
+        }
+
+        if (isBright && (runStart < 0 || sameAsPrev)) {
+          if (runStart < 0) { runStart = x; prevR = r; prevG = g; prevB = b; }
+        } else {
+          int len = x - runStart;
+          if (runStart >= 0 && len >= 42) {
+            int aboveDark = 0, belowDark = 0, samples = 0;
+            int step = Math.Max(4, len / 8);
+            for (int k = runStart + 2; k < x - 2; k += step) {
+              int ai = (y - 3) * stride + k * 4;
+              int bi = (y + 3) * stride + k * 4;
+              int aLuma = (_pixelBuf[ai + 2] * 77 + _pixelBuf[ai + 1] * 150 + _pixelBuf[ai] * 29) >> 8;
+              int bLuma = (_pixelBuf[bi + 2] * 77 + _pixelBuf[bi + 1] * 150 + _pixelBuf[bi] * 29) >> 8;
+              if (aLuma < 85) aboveDark++;
+              if (bLuma < 85) belowDark++;
+              samples++;
+            }
+            if (samples > 0 && aboveDark * 2 >= samples && belowDark * 2 >= samples) {
+              for (int k = runStart; k < x; k++) {
+                int ki = rowOff + k * 4;
+                _workBuf[ki] = 20; _workBuf[ki + 1] = 20; _workBuf[ki + 2] = 20;
+              }
+            }
+          }
+          runStart = isBright ? x : -1;
+          prevR = r; prevG = g; prevB = b;
+        }
+      }
+    }
+
+    return _workBuf;
   }
 
   public static string CapturePngBase64(int srcX, int srcY, int srcW, int srcH, int dstW, int dstH) {
@@ -117,10 +184,15 @@ public static class FastOcrHelper {
   }
 
   public static void DisposeCapture() {
-    if (_dstGfx != null) _dstGfx.Dispose();
-    if (_dstBmp != null) _dstBmp.Dispose();
-    if (_srcGfx != null) _srcGfx.Dispose();
-    if (_srcBmp != null) _srcBmp.Dispose();
+    if (_dstGfx != null) { _dstGfx.Dispose(); _dstGfx = null; }
+    if (_dstBmp != null) { _dstBmp.Dispose(); _dstBmp = null; }
+    if (_srcGfx != null) { _srcGfx.Dispose(); _srcGfx = null; }
+    if (_srcBmp != null) { _srcBmp.Dispose(); _srcBmp = null; }
+    _curSrcW = 0; _curSrcH = 0; _curDstW = 0; _curDstH = 0;
+  }
+
+  public static IntPtr GetActiveHwnd() {
+    return GetForegroundWindow();
   }
 
   public static string[] GetActiveWindowInfo() {
@@ -318,15 +390,34 @@ $srcY = $bounds.Y
 $srcW = $bounds.Width
 $srcH = $bounds.Height
 
-# Downscale to 0.8x (36% fewer pixels -> significantly faster WinRT OCR while keeping FilterBlade labels crisp)
-$scale = 0.8
-$invScale = 1.0 / $scale
-$dstW = [Math]::Max(320, [int][Math]::Round($srcW * $scale))
-$dstH = [Math]::Max(200, [int][Math]::Round($srcH * $scale))
+# Use native 1.0x resolution so small PoE2 ground loot serif labels stay crisp for WinRT OCR
+$scale = 1.0
+$invScale = 1.0
+$dstW = [Math]::Max(320, $srcW)
+$dstH = [Math]::Max(200, $srcH)
 
 [FastOcrHelper]::InitCapture($srcW, $srcH, $dstW, $dstH)
 $bgraFormat = [Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8
 $alphaIgnore = [Windows.Graphics.Imaging.BitmapAlphaMode]::Ignore
+
+function Update-CaptureBoundsForActiveWindow {
+  $hwnd = [FastOcrHelper]::GetActiveHwnd()
+  if ($hwnd -ne [IntPtr]::Zero) {
+    $scr = [System.Windows.Forms.Screen]::FromHandle($hwnd)
+    if ($null -ne $scr) {
+      $b = $scr.Bounds
+      if ($b.Width -ge 320 -and $b.Height -ge 200) {
+        $script:srcX = $b.X
+        $script:srcY = $b.Y
+        $script:srcW = $b.Width
+        $script:srcH = $b.Height
+        $script:dstW = $b.Width
+        $script:dstH = $b.Height
+        [FastOcrHelper]::InitCapture($script:srcX * 0 + $script:srcW, $script:srcH, $script:dstW, $script:dstH)
+      }
+    }
+  }
+}
 
 [Console]::Out.WriteLine('{"ready":true}')
 [Console]::Out.Flush()
@@ -350,6 +441,9 @@ try {
       }
 
       try {
+        if ([FastOcrHelper]::IsPoE2Window($title, $proc)) {
+          Update-CaptureBoundsForActiveWindow
+        }
         $b64 = [FastOcrHelper]::CapturePngBase64($srcX, $srcY, $srcW, $srcH, $dstW, $dstH)
         $sw.Stop()
         $json = [FastOcrHelper]::BuildPngJson($title, $proc, $sw.ElapsedMilliseconds, $scale, $srcX, $srcY, $b64)
@@ -380,6 +474,9 @@ try {
     }
 
     try {
+      if ([FastOcrHelper]::IsPoE2Window($title, $proc)) {
+        Update-CaptureBoundsForActiveWindow
+      }
       $bytes = [FastOcrHelper]::CaptureBgraBytes($srcX, $srcY, $srcW, $srcH, $dstW, $dstH)
       $ibuf = [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions]::AsBuffer($bytes)
       $sb = [Windows.Graphics.Imaging.SoftwareBitmap]::CreateCopyFromBuffer($ibuf, $bgraFormat, $dstW, $dstH, $alphaIgnore)

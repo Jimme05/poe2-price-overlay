@@ -7,13 +7,6 @@ export interface MapPanelViewOptions {
   armedAction: MapConfirmAction;
 }
 
-const PIN_SVG = `
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M12 17v5"/>
-    <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
-  </svg>
-`;
-
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -33,20 +26,55 @@ function formatDuration(ms: number): string {
   return `${min.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`;
 }
 
-export function renderMapPanel(
+export function renderMapTimerChip(state: OverlayState): string {
+  const { settings, mapSession: ms, mapPanelOpen } = state;
+  const isPinned = settings.panelPinned;
+  const clockText = ms.currentMap ? formatDuration(ms.currentMap.durationMs) : '00:00';
+  const isRunning = Boolean(ms.currentMap?.inMap);
+
+  const dotClass = isRunning
+    ? 'active'
+    : ms.clientLogFound
+      ? 'ready'
+      : '';
+  const titleText = ms.currentMap
+    ? `${ms.currentMap.mapName} (Lv.${ms.currentMap.areaLevel}) · คลิกเพื่อ${mapPanelOpen ? 'ย่อ' : 'ดูรายละเอียด'}`
+    : ms.clientLogFound
+      ? 'จับเวลาแมพ (เชื่อมต่อ Client.txt แล้ว)'
+      : 'จับเวลาแมพ (ไม่พบ Client.txt)';
+
+  if (isPinned) {
+    return `
+      <span class="loot-timer-chip is-static ${isRunning ? 'is-running' : ''}" title="${escapeHtml(titleText)}">
+        <span class="hud-dot ${dotClass}"></span>
+        <span>${clockText}</span>
+      </span>
+    `;
+  }
+
+  return `
+    <button
+      type="button"
+      class="loot-timer-chip ${mapPanelOpen ? 'is-open' : ''} ${isRunning ? 'is-running' : ''}"
+      data-action="toggle-map-panel"
+      title="${escapeHtml(titleText)}"
+    >
+      <span class="hud-dot ${dotClass}"></span>
+      <span>${clockText}</span>
+      <span class="loot-timer-caret">${mapPanelOpen ? '▴' : '▾'}</span>
+    </button>
+  `;
+}
+
+export function renderMapTimerSection(
   state: OverlayState,
   options: MapPanelViewOptions
 ): string {
   if (!state.mapPanelOpen) return '';
 
   const { settings, mapSession: ms } = state;
-  const isPinned = settings.mapPanelPinned;
+  const isPinned = settings.panelPinned;
   const { historyOpen, armedAction } = options;
-
-  const posStyle =
-    settings.mapPanelX !== null && settings.mapPanelY !== null
-      ? `style="left:${settings.mapPanelX}px; top:${settings.mapPanelY}px; right:auto; transform-origin:top left;"`
-      : '';
 
   const mapTitle = ms.currentMap
     ? `${escapeHtml(ms.currentMap.mapName)} <span class="pill-count">Lv.${ms.currentMap.areaLevel}</span>`
@@ -56,7 +84,6 @@ export function renderMapPanel(
     ? `<span class="map-status-pill ${ms.currentMap.inMap ? 'is-running' : ''}">${ms.currentMap.inMap ? 'วิ่ง' : 'พัก'}</span>`
     : '';
 
-  const clockText = ms.currentMap ? formatDuration(ms.currentMap.durationMs) : '00:00';
   const deathsText =
     ms.currentMap && ms.currentMap.deaths > 0
       ? ` · <span class="map-death-inline">ตาย ${ms.currentMap.deaths}</span>`
@@ -106,64 +133,22 @@ export function renderMapPanel(
       : '';
 
   return `
-    <div
-      class="map-panel ${isPinned ? 'is-pinned' : ''} ${!isPinned && historyOpen ? 'is-expanded' : ''}"
-      id="map-panel"
-      ${posStyle}
-      ${isPinned ? '' : 'data-interactive="true"'}
-    >
-      <div
-        class="loot-panel-header map-panel-header"
-        ${isPinned ? '' : 'data-drag-target="map" title="ลากเพื่อย้าย"'}
-      >
-        <div class="loot-header-left">
-          <span class="drag-handle ${isPinned ? 'is-locked' : ''}">⋮⋮</span>
-          <button
-            type="button"
-            class="pin-icon-btn ${isPinned ? 'is-pinned' : ''}"
-            data-interactive="true"
-            data-action="toggle-map-panel-pin"
-            title="${isPinned ? 'ปลดล็อก' : 'ล็อก'}"
-          >${PIN_SVG}</button>
-          <span class="loot-panel-title">TIMER</span>
-        </div>
-
-        <div class="loot-header-right">
-          <span class="hud-dot ${ms.clientLogFound ? 'active' : ''}" title="${ms.clientLogFound ? 'เชื่อมต่อ Client.txt' : 'ไม่พบ Client.txt'}"></span>
-          ${
-            isPinned
-              ? ''
-              : '<button type="button" class="hud-btn hud-btn-danger map-close-btn" data-action="toggle-map-panel" title="ปิด">×</button>'
-          }
-        </div>
+    <div class="loot-timer-section">
+      <div class="map-compact-top">
+        <div class="map-compact-name">${mapTitle}</div>
+        ${statusTag}
       </div>
 
-      <div class="map-panel-body">
-        <div class="map-compact-top">
-          <div class="map-compact-name">${mapTitle}</div>
-          ${statusTag}
-        </div>
-
-        <div class="map-clock-row">
-          <div class="map-timer-clock">${clockText}</div>
-          ${
-            isPinned
-              ? `<button type="button" class="pin-icon-btn is-pinned map-pinned-unpin" data-interactive="true" data-action="toggle-map-panel-pin" title="ปลดล็อก">${PIN_SVG}</button>`
-              : ''
-          }
-        </div>
-
-        <div class="map-compact-footer">
-          <span class="map-compact-stats">${summaryText}</span>
-          ${
-            isPinned
-              ? ''
-              : `<button type="button" class="map-drawer-toggle ${historyOpen ? 'is-open' : ''}" data-action="toggle-map-history" title="เปิดดูประวัติและปุ่มจัดการ">ประวัติ ${historyOpen ? '▴' : '▾'}</button>`
-          }
-        </div>
-
-        ${drawerHtml}
+      <div class="map-compact-footer">
+        <span class="map-compact-stats">${summaryText}</span>
+        ${
+          isPinned
+            ? ''
+            : `<button type="button" class="map-drawer-toggle ${historyOpen ? 'is-open' : ''}" data-action="toggle-map-history" title="เปิดดูประวัติและปุ่มจัดการ">ประวัติ ${historyOpen ? '▴' : '▾'}</button>`
+        }
       </div>
+
+      ${drawerHtml}
     </div>
   `;
 }

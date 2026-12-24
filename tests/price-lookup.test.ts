@@ -86,6 +86,43 @@ describe('PriceLookupService', () => {
       DEFAULT_PRICE_ITEMS
     );
     expect(whetstone?.id).toBe('blacksmiths-whetstone');
+
+    const borderWrapped = lookup.findItemByText(
+      'I EXALTED ORB I',
+      DEFAULT_PRICE_ITEMS
+    );
+    expect(borderWrapped?.id).toBe('exalted-orb');
+
+    const missingApostrophe = lookup.findItemByText(
+      'Artificers Orb',
+      DEFAULT_PRICE_ITEMS
+    );
+    expect(missingApostrophe?.id).toBe('artificers-orb');
+
+    expect(lookup.findItemByText('3.x EXALTED ORB', DEFAULT_PRICE_ITEMS)?.id).toBe(
+      'exalted-orb'
+    );
+    expect(lookup.extractStackSize('3.x EXALTED ORB')).toBe(3);
+  });
+
+  it('extracts multiple items when adjacent ground plates merge into one OCR box', () => {
+    const summary = lookup.summarizeGroundLoot(
+      [
+        { text: '2x Chaos Orb 5x Exalted Orb', x: 300, y: 200, width: 280, height: 22 },
+        { text: 'I DIVINE ORB I CHAOS ORB', x: 300, y: 240, width: 260, height: 22 },
+        { text: 'WTB Chaos Orb and Exalted Orb fast', x: 50, y: 500, width: 320, height: 18 },
+      ],
+      DEFAULT_PRICE_ITEMS,
+      'ex',
+      TEST_RATES,
+      0
+    );
+
+    const byId = new Map(summary.entries.map((e) => [e.itemId, e.count]));
+    expect(byId.get('divine-orb')).toBe(1);
+    expect(byId.get('chaos-orb')).toBe(3);
+    expect(byId.get('exalted-orb')).toBe(5);
+    expect(summary.entries).toHaveLength(3);
   });
 
   it('summarizes ground loot by grouping duplicates, sorting by value, and totaling', () => {

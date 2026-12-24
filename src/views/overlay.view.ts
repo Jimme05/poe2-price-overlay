@@ -15,7 +15,7 @@ import {
   type SettingsTab,
 } from './hud-bar.view';
 import { renderLootPanel } from './loot-panel.view';
-import { renderMapPanel, type MapConfirmAction } from './map-panel.view';
+import type { MapConfirmAction } from './map-panel.view';
 
 declare global {
   interface Window {
@@ -24,7 +24,7 @@ declare global {
 }
 
 interface ActiveDrag {
-  targetType: 'hud' | 'panel' | 'map' | 'demo';
+  targetType: 'hud' | 'panel' | 'demo';
   el: HTMLElement;
   offsetX: number;
   offsetY: number;
@@ -68,14 +68,12 @@ class OverlayView {
   private readonly root: HTMLElement;
   private readonly clipboardLayer: HTMLElement;
   private readonly lootPanelLayer: HTMLElement;
-  private readonly mapPanelLayer: HTMLElement;
   private readonly hudLayer: HTMLElement;
   private readonly toastLayer: HTMLElement;
 
   private currentState: OverlayState | null = null;
   private lastHudSignature = '';
   private lastLootSignature = '';
-  private lastMapSignature = '';
   private lastClipboardId: string | null = null;
   private lastToastId: number | null = null;
   private lastExcludeSig = '';
@@ -99,13 +97,11 @@ class OverlayView {
     root.innerHTML = `
       <div class="price-tag-layer" id="clipboard-layer"></div>
       <div id="loot-panel-layer"></div>
-      <div id="map-panel-layer"></div>
       <div id="hud-layer"></div>
       <div id="toast-layer"></div>
     `;
     this.clipboardLayer = root.querySelector<HTMLElement>('#clipboard-layer')!;
     this.lootPanelLayer = root.querySelector<HTMLElement>('#loot-panel-layer')!;
-    this.mapPanelLayer = root.querySelector<HTMLElement>('#map-panel-layer')!;
     this.hudLayer = root.querySelector<HTMLElement>('#hud-layer')!;
     this.toastLayer = root.querySelector<HTMLElement>('#toast-layer')!;
     this.bindEvents(root);
@@ -135,6 +131,19 @@ class OverlayView {
       items: state.groundLoot.map(
         (e) => `${e.itemId}:${e.count}:${e.formattedTotal}`
       ),
+      mo: state.mapPanelOpen,
+      hist: this.mapHistoryOpen,
+      arm: this.armedMapAction,
+      ms: {
+        f: state.mapSession.clientLogFound,
+        m: state.mapSession.totalMaps,
+        d: Math.floor((state.mapSession.currentMap?.durationMs ?? 0) / 1000),
+        avg: Math.floor(state.mapSession.avgDurationMs / 1000),
+        n: state.mapSession.currentMap?.mapName,
+        lv: state.mapSession.currentMap?.areaLevel,
+        inM: state.mapSession.currentMap?.inMap,
+        deaths: state.mapSession.currentMap?.deaths ?? 0,
+      },
     });
 
     if (
@@ -143,33 +152,7 @@ class OverlayView {
       !this.activeResize
     ) {
       this.lastLootSignature = lootSig;
-      this.lootPanelLayer.innerHTML = renderLootPanel(state);
-      this.syncMousePassthrough(this.lastPointerX, this.lastPointerY);
-      this.reportExcludeRects();
-    }
-
-    const mapSig = JSON.stringify({
-      open: state.mapPanelOpen,
-      mx: state.settings.mapPanelX,
-      my: state.settings.mapPanelY,
-      pin: state.settings.mapPanelPinned,
-      hist: this.mapHistoryOpen,
-      arm: this.armedMapAction,
-      ms: state.mapPanelOpen
-        ? {
-            m: state.mapSession.totalMaps,
-            d: state.mapSession.totalDurationMs,
-            avg: state.mapSession.avgDurationMs,
-            n: state.mapSession.currentMap?.mapName,
-            inM: state.mapSession.currentMap?.inMap,
-            deaths: state.mapSession.currentMap?.deaths ?? 0,
-          }
-        : null,
-    });
-
-    if (mapSig !== this.lastMapSignature && this.activeDrag?.targetType !== 'map') {
-      this.lastMapSignature = mapSig;
-      this.mapPanelLayer.innerHTML = renderMapPanel(state, {
+      this.lootPanelLayer.innerHTML = renderLootPanel(state, {
         historyOpen: this.mapHistoryOpen,
         armedAction: this.armedMapAction,
       });
@@ -228,7 +211,7 @@ class OverlayView {
       this.clearArmedMapAction();
     }, 3000);
     if (this.currentState) {
-      this.lastMapSignature = '';
+      this.lastLootSignature = '';
       this.render(this.currentState);
     }
   }
@@ -241,7 +224,7 @@ class OverlayView {
     if (this.armedMapAction !== null) {
       this.armedMapAction = null;
       if (this.currentState) {
-        this.lastMapSignature = '';
+        this.lastLootSignature = '';
         this.render(this.currentState);
       }
     }
@@ -249,7 +232,7 @@ class OverlayView {
 
   private reportExcludeRects(): void {
     const rects: UiRect[] = [];
-    const selectors = ['#hud-bar', '#settings-popover', '#loot-panel', '#map-panel', '.overlay-toast'];
+    const selectors = ['#hud-bar', '#settings-popover', '#loot-panel', '.overlay-toast'];
     for (const sel of selectors) {
       const el = this.root.querySelector<HTMLElement>(sel);
       if (!el) continue;
@@ -447,28 +430,21 @@ class OverlayView {
       const targetType: ActiveDrag['targetType'] =
         rawType === 'panel'
           ? 'panel'
-          : rawType === 'map'
-            ? 'map'
-            : rawType === 'demo'
-              ? 'demo'
-              : 'hud';
+          : rawType === 'demo'
+            ? 'demo'
+            : 'hud';
 
       if (targetType === 'hud' && this.currentState?.settings.hudPinned) return;
       if (targetType === 'panel' && this.currentState?.settings.panelPinned) {
-        return;
-      }
-      if (targetType === 'map' && this.currentState?.settings.mapPanelPinned) {
         return;
       }
 
       const container =
         targetType === 'panel'
           ? this.lootPanelLayer.querySelector<HTMLElement>('#loot-panel')
-          : targetType === 'map'
-            ? this.mapPanelLayer.querySelector<HTMLElement>('#map-panel')
-            : targetType === 'demo'
-              ? this.hudLayer.querySelector<HTMLElement>('#demo-drop-box')
-              : this.hudLayer.querySelector<HTMLElement>('#hud-bar');
+          : targetType === 'demo'
+            ? this.hudLayer.querySelector<HTMLElement>('#demo-drop-box')
+            : this.hudLayer.querySelector<HTMLElement>('#hud-bar');
       if (!container) return;
 
       const rect = container.getBoundingClientRect();
@@ -501,8 +477,6 @@ class OverlayView {
         window.overlayApi.setHudPosition(lastX, lastY);
       } else if (targetType === 'panel') {
         window.overlayApi.setPanelPosition(lastX, lastY);
-      } else if (targetType === 'map') {
-        window.overlayApi.setMapPanelPosition(lastX, lastY);
       }
       this.reportExcludeRects();
       this.syncMousePassthrough(this.lastPointerX, this.lastPointerY);
@@ -594,7 +568,7 @@ class OverlayView {
           this.mapHistoryOpen = !this.mapHistoryOpen;
           this.clearArmedMapAction();
           if (this.currentState) {
-            this.lastMapSignature = '';
+            this.lastLootSignature = '';
             this.render(this.currentState);
           }
           break;
