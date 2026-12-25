@@ -1,6 +1,11 @@
 import { getCategorySourceLabel } from '../models/default-prices.data';
 import type { OverlayState } from '../models/overlay.model';
 import { renderItemIcon } from './item-icons.view';
+import {
+  renderMapTimerChip,
+  renderMapTimerSection,
+  type MapPanelViewOptions,
+} from './map-panel.view';
 
 function escapeHtml(text: string): string {
   return text
@@ -17,10 +22,13 @@ const PIN_SVG = `
   </svg>
 `;
 
-export function renderLootPanel(state: OverlayState): string {
+export function renderLootPanel(
+  state: OverlayState,
+  mapOptions: MapPanelViewOptions
+): string {
   const { groundLoot, settings } = state;
 
-  if (!settings.autoScanEnabled) {
+  if (!settings.autoScanEnabled && !state.mapPanelOpen) {
     return '';
   }
 
@@ -81,15 +89,19 @@ export function renderLootPanel(state: OverlayState): string {
       ? `<div class="loot-more-hint">+ อีก ${hiddenCount} รายการ</div>`
       : '';
 
-  const isEmpty = groundLoot.length === 0;
+  const hasLootRows = settings.autoScanEnabled && groundLoot.length > 0;
+  const isCollapsed = !hasLootRows && !state.mapPanelOpen;
   const badgeText =
-    isEmpty && (state.isPackaged || settings.onlyWhenGameFocused) && !state.isGameFocused
+    !hasLootRows && (state.isPackaged || settings.onlyWhenGameFocused) && !state.isGameFocused
       ? 'รอเข้าเกม'
       : `${totalCount} ชิ้น`;
 
+  const timerChipHtml = renderMapTimerChip(state);
+  const timerSectionHtml = renderMapTimerSection(state, mapOptions);
+
   return `
     <div
-      class="loot-panel ${isPinned ? 'is-pinned' : ''} ${isEmpty ? 'is-empty' : ''}"
+      class="loot-panel ${isPinned ? 'is-pinned' : ''} ${isCollapsed ? 'is-empty' : ''}"
       id="loot-panel"
       ${posStyle}
       ${isPinned ? '' : 'data-interactive="true"'}
@@ -111,12 +123,15 @@ export function renderLootPanel(state: OverlayState): string {
         </div>
 
         <div class="loot-header-right">
-          <span class="loot-count-badge">${badgeText}</span>
+          ${timerChipHtml}
+          ${settings.autoScanEnabled ? `<span class="loot-count-badge">${badgeText}</span>` : ''}
         </div>
       </div>
 
+      ${timerSectionHtml}
+
       ${
-        isEmpty
+        !hasLootRows
           ? ''
           : `
       <div class="loot-list">

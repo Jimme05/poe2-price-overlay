@@ -210,6 +210,10 @@ body {
   background: #ffffff;
 }
 
+.hud-dot.ready {
+  background: #a1a1aa;
+}
+
 .hud-dot.syncing {
   background: #a1a1aa;
 }
@@ -955,6 +959,57 @@ body {
   font-size: 10.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.loot-timer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.loot-timer-chip.is-static {
+  cursor: default;
+}
+
+.loot-timer-chip:not(.is-static):hover,
+.loot-timer-chip.is-open {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--border-strong);
+  color: #ffffff;
+}
+
+.loot-timer-chip.is-running {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.loot-timer-caret {
+  font-size: 9px;
+  opacity: 0.7;
+}
+
+.loot-timer-section {
+  padding: 7px 10px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.loot-panel:not(:has(.loot-list)) .loot-timer-section {
+  border-bottom: none;
 }
 
 .loot-list {

@@ -86,6 +86,43 @@ describe('PriceLookupService', () => {
       DEFAULT_PRICE_ITEMS
     );
     expect(whetstone?.id).toBe('blacksmiths-whetstone');
+
+    const borderWrapped = lookup.findItemByText(
+      'I EXALTED ORB I',
+      DEFAULT_PRICE_ITEMS
+    );
+    expect(borderWrapped?.id).toBe('exalted-orb');
+
+    const missingApostrophe = lookup.findItemByText(
+      'Artificers Orb',
+      DEFAULT_PRICE_ITEMS
+    );
+    expect(missingApostrophe?.id).toBe('artificers-orb');
+
+    expect(lookup.findItemByText('3.x EXALTED ORB', DEFAULT_PRICE_ITEMS)?.id).toBe(
+      'exalted-orb'
+    );
+    expect(lookup.extractStackSize('3.x EXALTED ORB')).toBe(3);
+  });
+
+  it('extracts multiple items when adjacent ground plates merge into one OCR box', () => {
+    const summary = lookup.summarizeGroundLoot(
+      [
+        { text: '2x Chaos Orb 5x Exalted Orb', x: 300, y: 200, width: 280, height: 22 },
+        { text: 'I DIVINE ORB I CHAOS ORB', x: 300, y: 240, width: 260, height: 22 },
+        { text: 'WTB Chaos Orb and Exalted Orb fast', x: 50, y: 500, width: 320, height: 18 },
+      ],
+      DEFAULT_PRICE_ITEMS,
+      'ex',
+      TEST_RATES,
+      0
+    );
+
+    const byId = new Map(summary.entries.map((e) => [e.itemId, e.count]));
+    expect(byId.get('divine-orb')).toBe(1);
+    expect(byId.get('chaos-orb')).toBe(3);
+    expect(byId.get('exalted-orb')).toBe(5);
+    expect(summary.entries).toHaveLength(3);
   });
 
   it('summarizes ground loot by grouping duplicates, sorting by value, and totaling', () => {
@@ -303,5 +340,169 @@ describe('TagTrackerService', () => {
     // Frame 4: Missed 2nd consecutive frame (picked up) -> removed
     const frame4 = tracker.update([]);
     expect(frame4).toHaveLength(0);
+  });
+});
+
+describe('PriceLookupService exhaustive edge cases', () => {
+  const lookup = new PriceLookupService();
+
+  it.each([
+    ['5x Chaos Orb', 5],
+    ['20× Exalted Orb', 20],
+    ['3.x EXALTED ORB', 3],
+    ['O 6x Armourer\'s Scrap', 6],
+    ['12 Chaos Orb', 12],
+    ['Chaos Orb x7', 7],
+    ['Chaos Orb ×9', 9],
+    ['Chaos Orb (15)', 15],
+    ['2x ลางบอกเหตุคัดกรอง', 2],
+    ['Divine Orb', 1],
+    ['0x Chaos Orb', 1],
+    ['5001x Chaos Orb', 1],
+    ['99999x Chaos Orb', 1],
+  ])('extractStackSize("%s") -> %i', (input, expected) => {
+    expect(lookup.extractStackSize(input)).toBe(expected);
+  });
+
+  it.each([
+    ['DIVINE ORB', 'divine-orb'],
+    ['| DIVINE ORB |', 'divine-orb'],
+    ['I DIVINE ORB I', 'divine-orb'],
+    ['l CHAOS ORB l', 'chaos-orb'],
+    ['Artificers Orb', 'artificers-orb'],
+    ['Blacksmiths Whetstone', 'blacksmiths-whetstone'],
+    ['Greater Jewellers Orb', 'greater-jewellers-orb'],
+    ['Armourers Scrap', 'armourers-scrap'],
+    ['3.x EXALTED 0RB', 'exalted-orb'],
+    ['Mirror of Ka1andra', 'mirror-of-kalandra'],
+    ['Distilled lsolation', 'distilled-isolation'],
+    ['Soul Core of Azcapa', 'soul-core-of-azcapa'],
+    ['Omen of Whittling', 'omen-of-whittling'],
+    ['An Audience with the King', 'an-audience-with-the-king'],
+    ['  5x   Vaal   Orb  ', 'vaal-orb'],
+    ["' CHAOS ORB", 'chaos-orb'],
+    ['-V: • CHAOS ORB', 'chaos-orb'],
+    ['5X EXALTED RB', 'exalted-orb'],
+  ])('findItemByText("%s") matches %s', (raw, expectedId) => {
+    expect(lookup.findItemByText(raw, DEFAULT_PRICE_ITEMS)?.id).toBe(expectedId);
+  });
+
+  it.each([
+    '[Trade] WTB Divine Orb 310 ex each pm fast',
+    '[Party] nice Chaos Orb drop bro!',
+    '[Global] anyone selling Exalted Orb for Div?',
+    '@PlayerName Hi, I would like to buy your Divine Orb listed for 312 ex',
+    'Chaos Orb? no thanks',
+    '中文 Chaos Orb 測試',
+    '한국어 Divine Orb 테스트',
+    'ลางบอกเหตุคัดกรอง', // Thai blocked when allowThai=false
+    'ab',
+    '   ',
+    'Random Monster Name Lv 80',
+  ])('rejects chat, foreign scripts, and noise: "%s"', (raw) => {
+    expect(lookup.findItemByText(raw, DEFAULT_PRICE_ITEMS, false)).toBeNull();
+    expect(lookup.findAllItemsInText(raw, DEFAULT_PRICE_ITEMS, false)).toEqual([]);
+  });
+
+  it('extracts 2 and 3 adjacent merged items in one OCR box with individual stack sizes', () => {
+    const two = lookup.findAllItemsInText(
+      '3x Exalted Orb 2x Chaos Orb',
+      DEFAULT_PRICE_ITEMS
+    );
+    expect(two.map((m) => [m.item.id, m.stackSize])).toEqual([
+      ['exalted-orb', 3],
+      ['chaos-orb', 2],
+    ]);
+
+    const three = lookup.findAllItemsInText(
+      'Divine Orb 4x Chaos Orb 10x Vaal Orb',
+      DEFAULT_PRICE_ITEMS
+    );
+    expect(three.map((m) => [m.item.id, m.stackSize])).toEqual([
+      ['divine-orb', 1],
+      ['chaos-orb', 4],
+      ['vaal-orb', 10],
+    ]);
+  });
+
+  it('rejects merged line if any non-UI sentence word is mixed in', () => {
+    expect(
+      lookup.findAllItemsInText(
+        'selling Divine Orb for Chaos Orb today',
+        DEFAULT_PRICE_ITEMS
+      )
+    ).toEqual([]);
+  });
+
+  it('handles clipboard edge cases (missing rarity, baseType fallback, unknown item, comma stack)', () => {
+    expect(lookup.parsePoeClipboard('not a poe item')).toBeNull();
+    expect(lookup.parsePoeClipboard('Rarity: Currency')).toBeNull();
+
+    const rareClip = [
+      'Rarity: Rare',
+      'Doom Fang',
+      'Divine Orb',
+      '--------',
+      'Stack Size: 1,000/1,000',
+    ].join('\n');
+    const tag = lookup.buildClipboardTag(
+      rareClip,
+      DEFAULT_PRICE_ITEMS,
+      'div',
+      TEST_RATES,
+      200,
+      300
+    );
+    expect(tag?.itemId).toBe('divine-orb');
+    expect(tag?.itemName).toBe('Divine Orb ×1000');
+    expect(tag?.primaryPrice).toBe('1,000 Div');
+
+    const unknownClip = ['Rarity: Rare', 'Unknown Helmet', 'Iron Circlet'].join('\n');
+    expect(
+      lookup.buildClipboardTag(
+        unknownClip,
+        DEFAULT_PRICE_ITEMS,
+        'ex',
+        TEST_RATES,
+        100,
+        100
+      )
+    ).toBeNull();
+  });
+
+  it('formats numbers, currencies, zero/NaN rates, and price tiers safely', () => {
+    expect(lookup.formatNumber(NaN)).toBe('0');
+    expect(lookup.formatNumber(Infinity)).toBe('0');
+    expect(lookup.formatNumber(12345.6)).toBe('12,346');
+    expect(lookup.formatNumber(150.4)).toBe('150');
+    expect(lookup.formatNumber(12.34)).toBe('12.3');
+    expect(lookup.formatNumber(1.256)).toBe('1.26');
+
+    const zeroRates: ExchangeRates = { divineInExalted: 0, chaosInExalted: 0 };
+    expect(lookup.formatPrice(180, 'div', zeroRates)).toBe('1 Div');
+    expect(lookup.formatPrice(10, 'chaos', zeroRates)).toBe('2c');
+
+    expect(lookup.classifyTier(312, TEST_RATES)).toBe('jackpot');
+    expect(lookup.classifyTier(50, TEST_RATES)).toBe('high');
+    expect(lookup.classifyTier(10, TEST_RATES)).toBe('mid');
+    expect(lookup.classifyTier(1, TEST_RATES)).toBe('low');
+  });
+
+  it('respects minExaltedToShow threshold when summarizing ground loot', () => {
+    const summary = lookup.summarizeGroundLoot(
+      [
+        { text: 'Divine Orb', x: 100, y: 100, width: 100, height: 22 },
+        { text: 'Chaos Orb', x: 100, y: 140, width: 100, height: 22 },
+        { text: 'Exalted Orb', x: 100, y: 180, width: 100, height: 22 },
+      ],
+      DEFAULT_PRICE_ITEMS,
+      'ex',
+      TEST_RATES,
+      10
+    );
+    expect(summary.entries.map((e) => e.itemId)).toEqual([
+      'divine-orb',
+      'chaos-orb',
+    ]);
   });
 });

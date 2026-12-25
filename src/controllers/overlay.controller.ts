@@ -2,6 +2,7 @@ import { AVAILABLE_LEAGUES, DEFAULT_HOTKEYS } from '../models/default-prices.dat
 import type {
   CurrencyUnit,
   GameLanguage,
+  GroundLootEntry,
   MapRunRecord,
   MapSessionState,
   OverlayHotkeys,
@@ -38,6 +39,7 @@ type StateListener = (state: OverlayState) => void;
 const MARKET_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
 const CLIPBOARD_POLL_MS = 250;
 const CLIPBOARD_TAG_TTL_MS = 4500;
+const GROUND_LOOT_HOLD_MS = 1800;
 
 export class OverlayController {
   private state: OverlayState;
@@ -63,6 +65,10 @@ export class OverlayController {
   private lastMapTickAt = Date.now();
   private lastClipboardText = '';
   private excludeRects: UiRect[] = [];
+  private recentLootMap = new Map<
+    string,
+    { entry: GroundLootEntry; lastSeenAt: number }
+  >();
 
   constructor(
     repository: MarketRepository,
@@ -87,7 +93,7 @@ export class OverlayController {
     const settings = { ...this.repository.loadSettings(), hudVisible: true };
     const snapshot = this.repository.loadCachedSnapshot();
     const detectedLogPath = this.clientLog?.getLogPath() ?? null;
-    const currentVersion = this.host.getAppVersion?.() ?? '0.1.0';
+    const currentVersion = this.host.getAppVersion?.() ?? '0.1.1';
     const isPackaged = this.host.isPackaged?.() ?? false;
 
     this.state = {
@@ -181,6 +187,7 @@ export class OverlayController {
     void this.thaiOcr?.stop();
     this.clientLog?.stop();
     this.tracker.reset();
+    this.recentLootMap.clear();
     if (this.clipboardTimer) clearInterval(this.clipboardTimer);
     if (this.marketTimer) clearInterval(this.marketTimer);
     if (this.mapTickTimer) clearInterval(this.mapTickTimer);
@@ -196,6 +203,7 @@ export class OverlayController {
     } else {
       this.stopScanLoop();
       this.tracker.reset();
+      this.recentLootMap.clear();
       this.setState({
         ...this.state,
         tags: [],
@@ -810,6 +818,7 @@ export class OverlayController {
 
       if (onlyGame && !isGameFocused) {
         this.tracker.reset();
+        this.recentLootMap.clear();
         this.setState({
           ...this.state,
           tags: [],
@@ -837,12 +846,26 @@ export class OverlayController {
         this.state.settings.gameLanguage
       );
 
+      const stableEntries = this.stabilizeGroundLoot(summary.entries);
+      const grandTotalEx = stableEntries.reduce(
+        (sum, e) => sum + e.totalExalted,
+        0
+      );
+
       this.setState({
         ...this.state,
         tags: [],
-        groundLoot: summary.entries,
-        groundTotalPrimary: summary.totalPrimary,
-        groundTotalSecondary: summary.totalSecondary,
+        groundLoot: stableEntries,
+        groundTotalPrimary: this.lookup.formatPrice(
+          grandTotalEx,
+          this.state.settings.unit,
+          this.state.snapshot.rates
+        ),
+        groundTotalSecondary: this.lookup.formatSecondaryPrice(
+          grandTotalEx,
+          this.state.settings.unit,
+          this.state.snapshot.rates
+        ),
         isScanning: false,
         scanLatencyMs: frame.latencyMs,
         isGameFocused,
@@ -851,6 +874,52 @@ export class OverlayController {
     } catch {
       this.setState({ ...this.state, isScanning: false });
     }
+  }
+
+  private stabilizeGroundLoot(fresh: GroundLootEntry[]): GroundLootEntry[] {
+    const now = Date.now();
+    const {
+      minExaltedToShow,
+      hiddenCategories,
+      hiddenItemIds,
+      unit,
+    } = this.state.settings;
+    const rates = this.state.snapshot.rates;
+    const hiddenCatSet = new Set(hiddenCategories);
+    const hiddenIdSet = new Set(hiddenItemIds);
+
+    for (const entry of fresh) {
+      this.recentLootMap.set(entry.itemId, { entry, lastSeenAt: now });
+    }
+
+    const active: GroundLootEntry[] = [];
+    for (const [itemId, record] of this.recentLootMap.entries()) {
+      if (
+        now - record.lastSeenAt > GROUND_LOOT_HOLD_MS ||
+        record.entry.unitExalted < minExaltedToShow ||
+        hiddenCatSet.has(record.entry.category) ||
+        hiddenIdSet.has(itemId)
+      ) {
+        this.recentLootMap.delete(itemId);
+        continue;
+      }
+      active.push({
+        ...record.entry,
+        formattedTotal: this.lookup.formatPrice(
+          record.entry.totalExalted,
+          unit,
+          rates
+        ),
+        secondaryTotal: this.lookup.formatSecondaryPrice(
+          record.entry.totalExalted,
+          unit,
+          rates
+        ),
+      });
+    }
+
+    active.sort((a, b) => b.totalExalted - a.totalExalted);
+    return active;
   }
 
   private startScanLoop(): void {

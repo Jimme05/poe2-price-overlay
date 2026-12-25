@@ -22,10 +22,18 @@ export interface ParsedClipboardItem {
   stackSize: number;
 }
 
+export interface MatchedLootToken {
+  item: PriceItem;
+  stackSize: number;
+}
+
 interface IndexedItem {
   item: PriceItem;
   normalized: string;
 }
+
+const UI_NOISE_TOKEN_RE =
+  /^(?:\d[\d,]*|(?:\d{1,4}|[li])[x]|deferred|tribute|favour|favor|reroll|cost|free|item|[a-z0-9]{1,2})$/i;
 
 export class PriceLookupService {
   private cachedItemsRef: PriceItem[] | null = null;
@@ -36,9 +44,9 @@ export class PriceLookupService {
 
   extractStackSize(raw: string): number {
     const cleaned = raw.trim();
-    // Leading stack (supports English & Thai item names): "5x Chaos Orb", "2x ลางบอกเหตุคัดกรอง", "O 6x Armourer's Scrap"
+    // Leading stack (supports English & Thai item names, including "3.x" OCR artifacts): "5x Chaos Orb", "3.x Exalted Orb", "2x ลางบอกเหตุคัดกรอง"
     const leadMatch = cleaned.match(
-      /^(?:[^\w\u0E00-\u0E7F]*|[a-zA-Z0-9]{1,2}\s+)?(\d{1,4})\s*(?:[x×]\s*|\s+)(?=[a-zA-Z\u0E00-\u0E7F])/i
+      /^(?:[^\w\u0E00-\u0E7F]*|[a-zA-Z0-9]{1,2}\s+)?(\d{1,4})\.?\s*(?:[x×]\s*|\s+)(?=[a-zA-Z\u0E00-\u0E7F])/i
     );
     if (leadMatch) {
       const n = parseInt(leadMatch[1], 10);
@@ -57,12 +65,13 @@ export class PriceLookupService {
 
   normalizeText(raw: string): string {
     return raw
-      .replace(/^[^\w]*(?:\d{1,4}|[lI|!])\s*[x×]\s+(?=[a-zA-Z])/i, '')
+      .replace(/^[^\w]*(?:\d{1,4}|[lI|!])\.?\s*[x×]\s+(?=[a-zA-Z])/i, '')
       .replace(/^[^\w]*\d{1,4}\s+(?=[a-zA-Z])/i, '')
       .replace(/(?:\s+[x×]\s*\d{1,4}|\s*\(\d{1,4}\))\s*$/i, '')
       .replace(/[’'`]/g, "'")
       .replace(/[^a-zA-Z0-9'\s-]/g, ' ')
       .replace(/\s+/g, ' ')
+      .replace(/^['-\s]+|['-\s]+$/g, '')
       .trim()
       .toLowerCase();
   }
@@ -184,20 +193,19 @@ export class PriceLookupService {
 
     if (bestItem) return bestItem;
 
-    // 3. Safe exact word-window match for Expedition / Ritual rows
-    // Only allow surrounding tokens that are short icon glyphs, stack prefixes, numbers, or Ritual keywords
-    if (!/[@:<>\[\]?]/.test(rawText)) {
+    // 3. Safe exact word-window match for Expedition / Ritual rows and noisy border prefixes
+    // Block real chat lines (@whisper, [Trade], PlayerName: msg, questions), while allowing 1-2 char OCR noise like "-V: • CHAOS ORB"
+    const looksLikeChat =
+      /[@<>\[\]?]/.test(rawText) || /[a-zA-Z]{3,}\s*:/.test(rawText);
+    if (!looksLikeChat) {
       const words = normalized.split(' ').filter((w) => w.length > 0);
-      const isUiNoiseToken = (tok: string): boolean =>
-        /^(?:\d[\d,]*|(?:\d{1,4}|[li])[x]|deferred|tribute|favour|favor|reroll|cost|free|item|[a-z0-9]{1,2})$/i.test(
-          tok
-        );
 
       if (words.length >= 2 && words.length <= 9) {
         const maxWin = Math.min(words.length - 1, 6);
-        for (let win = maxWin; win >= 2; win--) {
+        for (let win = maxWin; win >= 1; win--) {
           for (let start = 0; start <= words.length - win; start++) {
             const candidate = words.slice(start, start + win).join(' ');
+            if (win === 1 && candidate.length < 6) continue;
             const hit = this.exactMap.get(candidate);
             if (!hit) continue;
 
@@ -205,7 +213,7 @@ export class PriceLookupService {
               ...words.slice(0, start),
               ...words.slice(start + win),
             ];
-            if (surrounding.every(isUiNoiseToken)) {
+            if (surrounding.every((tok) => UI_NOISE_TOKEN_RE.test(tok))) {
               return hit;
             }
           }
@@ -214,6 +222,96 @@ export class PriceLookupService {
     }
 
     return null;
+  }
+
+  /**
+   * Finds one or more items in a single OCR box (handles adjacent ground labels
+   * merged onto one horizontal line by WinRT OCR, e.g. "2x Chaos Orb 5x Exalted Orb",
+   * while still rejecting chat sentences).
+   */
+  findAllItemsInText(
+    rawText: string,
+    items: PriceItem[],
+    allowThai = false
+  ): MatchedLootToken[] {
+    // Fast path: single-item exact / fuzzy / Thai / Expedition / Ritual match
+    const single = this.findItemByText(rawText, items, allowThai);
+    if (single) {
+      return [{ item: single, stackSize: this.extractStackSize(rawText) }];
+    }
+
+    // Multi-item path only for clean English ground label rows (block chat & CJK/Thai)
+    if (
+      /[\u3000-\u9FFF\uAC00-\uD7AF\u0E00-\u0E7F]/.test(rawText) ||
+      /[@:<>\[\]?]/.test(rawText)
+    ) {
+      return [];
+    }
+
+    this.ensureIndex(items);
+    const normalized = rawText
+      .replace(/[’'`]/g, "'")
+      .replace(/[^a-zA-Z0-9'\s-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+
+    const words = normalized.split(' ').filter((w) => w.length > 0);
+    if (words.length < 3 || words.length > 14) return [];
+
+    const used = new Array<boolean>(words.length).fill(false);
+    const hits: Array<{ start: number; end: number; item: PriceItem }> = [];
+
+    const maxWin = Math.min(words.length, 6);
+    for (let win = maxWin; win >= 1; win--) {
+      for (let start = 0; start <= words.length - win; start++) {
+        let overlap = false;
+        for (let k = start; k < start + win; k++) {
+          if (used[k]) {
+            overlap = true;
+            break;
+          }
+        }
+        if (overlap) continue;
+
+        const candidate = words.slice(start, start + win).join(' ');
+        if (win === 1 && candidate.length < 6) continue;
+        const item = this.exactMap.get(candidate);
+        if (!item) continue;
+
+        for (let k = start; k < start + win; k++) {
+          used[k] = true;
+        }
+        hits.push({ start, end: start + win, item });
+      }
+    }
+
+    if (hits.length === 0) return [];
+
+    // Every remaining unmatched word must be UI/stack/border noise (blocks chat lines)
+    for (let i = 0; i < words.length; i++) {
+      if (!used[i] && !UI_NOISE_TOKEN_RE.test(words[i])) {
+        return [];
+      }
+    }
+
+    hits.sort((a, b) => a.start - b.start);
+    return hits.map((h) => {
+      let stackSize = 1;
+      const prevTok = h.start > 0 && !used[h.start - 1] ? words[h.start - 1] : '';
+      const nextTok =
+        h.end < words.length && !used[h.end] ? words[h.end] : '';
+      const prevMatch = prevTok.match(/^(\d{1,4})x?$/i);
+      const nextMatch = nextTok.match(/^x(\d{1,4})$/i);
+      if (prevMatch) {
+        const n = parseInt(prevMatch[1], 10);
+        if (n >= 1 && n <= 5000) stackSize = n;
+      } else if (nextMatch) {
+        const n = parseInt(nextMatch[1], 10);
+        if (n >= 1 && n <= 5000) stackSize = n;
+      }
+      return { item: h.item, stackSize };
+    });
   }
 
   matchOcrBoxes(
@@ -268,18 +366,18 @@ export class PriceLookupService {
     const allowThai = gameLanguage === 'th';
 
     for (const box of boxes) {
-      const matched = this.findItemByText(box.text, items, allowThai);
-      if (!matched) continue;
-      if (matched.exaltedValue < minExaltedToShow) continue;
-      if (hiddenCatSet.has(matched.category)) continue;
-      if (hiddenIdSet.has(matched.id)) continue;
+      const matches = this.findAllItemsInText(box.text, items, allowThai);
+      for (const { item: matched, stackSize } of matches) {
+        if (matched.exaltedValue < minExaltedToShow) continue;
+        if (hiddenCatSet.has(matched.category)) continue;
+        if (hiddenIdSet.has(matched.id)) continue;
 
-      const stackSize = this.extractStackSize(box.text);
-      const existing = grouped.get(matched.id);
-      if (existing) {
-        existing.count += stackSize;
-      } else {
-        grouped.set(matched.id, { item: matched, count: stackSize });
+        const existing = grouped.get(matched.id);
+        if (existing) {
+          existing.count += stackSize;
+        } else {
+          grouped.set(matched.id, { item: matched, count: stackSize });
+        }
       }
     }
 
@@ -411,7 +509,11 @@ export class PriceLookupService {
       const normalized = this.normalizeText(item.name);
       if (!normalized) continue;
       this.exactMap.set(normalized, item);
-      noApostropheMap.set(normalized.replace(/'/g, ''), item);
+      const noApos = normalized.replace(/'/g, '');
+      noApostropheMap.set(noApos, item);
+      if (noApos !== normalized && !this.exactMap.has(noApos)) {
+        this.exactMap.set(noApos, item);
+      }
 
       const entry = { item, normalized };
       const bucket = this.byLength.get(normalized.length) ?? [];

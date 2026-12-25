@@ -240,4 +240,181 @@ describe('OverlayController full functional audit', () => {
     expect(controller.getState().isPackaged).toBe(true);
     expect(controller.getState().groundLoot).toHaveLength(0);
   });
+
+  it('holds recently detected ground loot across brief VFX occlusion and expires after 1.8s', async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, ocrMock } = createTestHarness([
+        { text: 'Divine Orb', x: 400, y: 300, width: 120, height: 24 },
+      ]);
+
+      // Frame 1: Divine Orb visible
+      await controller.runSingleOcrScan();
+      expect(controller.getState().groundLoot).toHaveLength(1);
+
+      // Frame 2 (500ms later): VFX occludes screen -> item held steady
+      vi.advanceTimersByTime(500);
+      vi.mocked(ocrMock.captureFrame).mockResolvedValueOnce({
+        windowTitle: 'Path of Exile 2',
+        processName: 'PathOfExileSteam',
+        boxes: [],
+        latencyMs: 25,
+      });
+      await controller.runSingleOcrScan();
+      expect(controller.getState().groundLoot).toHaveLength(1);
+      expect(controller.getState().groundLoot[0].itemId).toBe('divine-orb');
+
+      // Frame 3 (+2000ms later): past 1.8s TTL -> expires cleanly
+      vi.advanceTimersByTime(2000);
+      vi.mocked(ocrMock.captureFrame).mockResolvedValueOnce({
+        windowTitle: 'Path of Exile 2',
+        processName: 'PathOfExileSteam',
+        boxes: [],
+        latencyMs: 25,
+      });
+      await controller.runSingleOcrScan();
+      expect(controller.getState().groundLoot).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears held ground loot immediately when OCR is toggled off or game loses focus', async () => {
+    const { controller, ocrMock } = createTestHarness([
+      { text: 'Divine Orb', x: 400, y: 300, width: 120, height: 24 },
+    ]);
+    await controller.runSingleOcrScan();
+    expect(controller.getState().groundLoot).toHaveLength(1);
+
+    vi.mocked(ocrMock.captureFrame).mockResolvedValue({
+      windowTitle: 'Discord',
+      processName: 'Discord',
+      boxes: [{ text: 'Divine Orb', x: 400, y: 300, width: 120, height: 24 }],
+      latencyMs: 10,
+    });
+    controller.setOnlyWhenGameFocused(true);
+    await controller.runSingleOcrScan();
+    expect(controller.getState().groundLoot).toHaveLength(0);
+    expect(controller.getState().isGameFocused).toBe(false);
+  });
+
+  it('accounts for Windows DPI scaleFactor when filtering excludeRects', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'poe2-dpi-test-'));
+    tempDirs.push(dir);
+    const controller = new OverlayController(
+      new MarketRepository(dir),
+      new PriceLookupService(),
+      {
+        start: vi.fn().mockResolvedValue(undefined),
+        stop: vi.fn(),
+        captureFrame: vi.fn().mockResolvedValue({
+          windowTitle: 'Path of Exile 2',
+          processName: 'PathOfExileSteam',
+          boxes: [
+            // At 1.5x DPI, physical (1500, 150) == DIP (1000, 100) -> inside excludeRect!
+            { text: 'Mirror of Kalandra', x: 1500, y: 150, width: 180, height: 30 },
+            // Physical (450, 450) == DIP (300, 300) -> outside excludeRect
+            { text: 'Chaos Orb', x: 450, y: 450, width: 120, height: 30 },
+          ],
+          latencyMs: 20,
+        }),
+      } as unknown as ScreenOcrService,
+      new TagTrackerService(0, 450),
+      {
+        readClipboard: () => '',
+        getCursorPoint: () => ({ x: 0, y: 0 }),
+        getScaleFactor: () => 1.5,
+      }
+    );
+
+    controller.setExcludeRects([{ x: 980, y: 80, width: 320, height: 200 }]);
+    await controller.runSingleOcrScan();
+    expect(controller.getState().groundLoot.map((e) => e.itemId)).toEqual([
+      'chaos-orb',
+    ]);
+  });
+
+  it('clamps out-of-range and non-finite setting values safely', () => {
+    const { controller } = createTestHarness();
+
+    controller.setScanInterval(1);
+    expect(controller.getState().settings.scanIntervalMs).toBe(15);
+    controller.setScanInterval(99999);
+    expect(controller.getState().settings.scanIntervalMs).toBe(2000);
+
+    controller.setPanelSize(50, 50);
+    expect(controller.getState().settings.panelWidth).toBe(240);
+    expect(controller.getState().settings.panelHeight).toBe(180);
+    controller.setPanelSize(9999, 9999);
+    expect(controller.getState().settings.panelWidth).toBe(540);
+    expect(controller.getState().settings.panelHeight).toBe(680);
+
+    controller.setUiOpacity(0.1);
+    expect(controller.getState().settings.uiOpacity).toBe(0.5);
+    controller.setUiOpacity(5);
+    expect(controller.getState().settings.uiOpacity).toBe(1);
+
+    controller.setIdleOpacity(0);
+    expect(controller.getState().settings.idleOpacity).toBe(0.15);
+    controller.setUiScale(0.2);
+    expect(controller.getState().settings.uiScale).toBe(0.75);
+    controller.setUiScale(4);
+    expect(controller.getState().settings.uiScale).toBe(1.3);
+
+    controller.setBorderWidth(0);
+    expect(controller.getState().settings.borderWidthPx).toBe(1);
+    controller.setBorderWidth(9);
+    expect(controller.getState().settings.borderWidthPx).toBe(3);
+
+    controller.setMinExalted(-50);
+    expect(controller.getState().settings.minExaltedToShow).toBe(0);
+    controller.setMinExalted(NaN);
+    expect(controller.getState().settings.minExaltedToShow).toBe(0);
+
+    controller.setHudPosition(NaN, Infinity);
+    expect(controller.getState().settings.hudX).toBeNull();
+  });
+
+  it('switches game language, opens update URL, and resets map sessions cleanly', () => {
+    const openExternal = vi.fn();
+    const dir = mkdtempSync(join(tmpdir(), 'poe2-lang-test-'));
+    tempDirs.push(dir);
+    const controller = new OverlayController(
+      new MarketRepository(dir),
+      new PriceLookupService(),
+      {
+        start: vi.fn().mockResolvedValue(undefined),
+        stop: vi.fn(),
+        captureFrame: vi.fn().mockResolvedValue({
+          windowTitle: 'Path of Exile 2',
+          processName: 'PathOfExileSteam',
+          boxes: [],
+          latencyMs: 10,
+        }),
+      } as unknown as ScreenOcrService,
+      new TagTrackerService(0, 450),
+      {
+        readClipboard: () => '',
+        getCursorPoint: () => ({ x: 0, y: 0 }),
+        getScaleFactor: () => 1,
+        openExternal,
+      }
+    );
+
+    controller.setGameLanguage('th');
+    expect(controller.getState().settings.gameLanguage).toBe('th');
+    controller.setGameLanguage('en');
+    expect(controller.getState().settings.gameLanguage).toBe('en');
+
+    controller.openUpdateRelease();
+    expect(openExternal).toHaveBeenCalledWith(
+      'https://github.com/Jimme05/poe2-price-overlay/releases'
+    );
+
+    controller.startManualMap('Savannah');
+    expect(controller.getState().mapSession.totalMaps).toBe(1);
+    controller.resetMapSession();
+    expect(controller.getState().mapSession.totalMaps).toBe(0);
+    expect(controller.getState().mapSession.currentMap).toBeNull();
+  });
 });
