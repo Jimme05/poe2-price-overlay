@@ -93,7 +93,7 @@ export class OverlayController {
     const settings = { ...this.repository.loadSettings(), hudVisible: true };
     const snapshot = this.repository.loadCachedSnapshot();
     const detectedLogPath = this.clientLog?.getLogPath() ?? null;
-    const currentVersion = this.host.getAppVersion?.() ?? '0.1.0';
+    const currentVersion = this.host.getAppVersion?.() ?? '0.1.1';
     const isPackaged = this.host.isPackaged?.() ?? false;
 
     this.state = {

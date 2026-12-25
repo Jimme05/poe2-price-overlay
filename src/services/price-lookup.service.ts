@@ -71,6 +71,7 @@ export class PriceLookupService {
       .replace(/[’'`]/g, "'")
       .replace(/[^a-zA-Z0-9'\s-]/g, ' ')
       .replace(/\s+/g, ' ')
+      .replace(/^['-\s]+|['-\s]+$/g, '')
       .trim()
       .toLowerCase();
   }
@@ -192,9 +193,11 @@ export class PriceLookupService {
 
     if (bestItem) return bestItem;
 
-    // 3. Safe exact word-window match for Expedition / Ritual rows
-    // Only allow surrounding tokens that are short icon glyphs, stack prefixes, numbers, or Ritual keywords
-    if (!/[@:<>\[\]?]/.test(rawText)) {
+    // 3. Safe exact word-window match for Expedition / Ritual rows and noisy border prefixes
+    // Block real chat lines (@whisper, [Trade], PlayerName: msg, questions), while allowing 1-2 char OCR noise like "-V: • CHAOS ORB"
+    const looksLikeChat =
+      /[@<>\[\]?]/.test(rawText) || /[a-zA-Z]{3,}\s*:/.test(rawText);
+    if (!looksLikeChat) {
       const words = normalized.split(' ').filter((w) => w.length > 0);
 
       if (words.length >= 2 && words.length <= 9) {

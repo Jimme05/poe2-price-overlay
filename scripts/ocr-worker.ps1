@@ -120,11 +120,11 @@ public static class FastOcrHelper {
               int bi = (y + 3) * stride + k * 4;
               int aLuma = (_pixelBuf[ai + 2] * 77 + _pixelBuf[ai + 1] * 150 + _pixelBuf[ai] * 29) >> 8;
               int bLuma = (_pixelBuf[bi + 2] * 77 + _pixelBuf[bi + 1] * 150 + _pixelBuf[bi] * 29) >> 8;
-              if (aLuma < 85) aboveDark++;
-              if (bLuma < 85) belowDark++;
+              if (aLuma < 55) aboveDark++;
+              if (bLuma < 55) belowDark++;
               samples++;
             }
-            if (samples > 0 && aboveDark * 2 >= samples && belowDark * 2 >= samples) {
+            if (samples > 0 && aboveDark * 4 >= samples * 3 && belowDark * 4 >= samples * 3) {
               for (int k = runStart; k < x; k++) {
                 int ki = rowOff + k * 4;
                 _workBuf[ki] = 20; _workBuf[ki + 1] = 20; _workBuf[ki + 2] = 20;
@@ -286,7 +286,7 @@ public static class FastOcrHelper {
           var w = words[i];
           if (prevRight >= 0) {
             double gap = w.X - prevRight;
-            double splitThreshold = Math.Max(14.0, prevH * 1.45);
+            double splitThreshold = Math.Max(14.0, prevH * 1.65);
             if (gap > splitThreshold && seg.Count > 0) {
               EmitSegment(sb, seg, invScale, offsetX, offsetY, ref firstBox);
               seg.Clear();
